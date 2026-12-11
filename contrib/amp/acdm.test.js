@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import plugin from './acdm.ts'
-import sourcePlugin from './plugin.ts'
-import { policies } from './policy-data.ts'
+import plugin from './acdm/index.ts'
+import { corePin, evaluate } from './acdm/core.ts'
 
 const ask = { question: 'Use blue in a fictional note?', recommendation: 'Use blue.', default: 'Hold; do nothing.', consequence: 'Reversible color choice; no real note or action.' }
 const auto = { outcome: 'auto_answer', classes: [], missing: [], decision: 'Use blue for this reversible note.' }
@@ -49,24 +48,40 @@ describe('opt-in hostless routing', () => {
 		const packet = { ...ask, question: `Use blue in a fictional note? ${literal}`, recommendation: literal, default: literal, consequence: literal, evidence: { sample: [literal, { nested: literal }] }, subject: { key: literal, url: `https://example.com/${literal}` } }
 		expect(await h.call('acdm_ask', packet)).toMatchObject({ status: 'auto_answered', human_approval: false, action_performed: false })
 		const line = h.judges[0].prompt.split('\n').find((line) => line.startsWith('Request envelope: '))
-		const expected = { ...packet, kind: 'decision', p0: false, classes_claimed: [], idempotency_key: '' }
+		const { consequence, ...envelope } = packet
+		const expected = { ...envelope, project: 'amp-hostless', kind: 'decision', idempotency_key: '' }
 		expect(JSON.parse(line.slice('Request envelope: '.length))).toEqual(expected)
 		expect(h.dialogs).toHaveLength(0)
 	})
-	test('inserted policy JSON preserves literals and is never rescanned for later slots', async () => {
-		const original = policies.minimal.class.destructive.description
-		policies.minimal.class.destructive.description = literal
-		try {
-			const h = harness({ implementation: sourcePlugin })
-			await h.command('enable')
-			expect((await h.call('acdm_ask', ask)).status).toBe('auto_answered')
-			const prefix = 'Enabled classes and their requirements: '
-			const line = h.judges[0].prompt.split('\n').find((line) => line.startsWith(prefix))
-			expect(JSON.parse(line.slice(prefix.length))).toEqual(policies.minimal.class)
-			expect(h.dialogs).toHaveLength(0)
-		} finally {
-			policies.minimal.class.destructive.description = original
-		}
+	test('judge receives actual upstream class metadata and numeric thresholds', async () => {
+		const h = harness()
+		await h.command('enable')
+		expect((await h.call('acdm_ask', ask)).status).toBe('auto_answered')
+		const prefix = 'Enabled classes and their requirements: '
+		const line = h.judges[0].prompt.split('\n').find((line) => line.startsWith(prefix))
+		expect(JSON.parse(line.slice(prefix.length))).toEqual(evaluate(ask, 'minimal').classes)
+		expect(h.judges[0].prompt).toContain('"recurring_per_day":50')
+		expect(h.judges[0].prompt).not.toContain('Use the money_threshold entries')
+		expect(h.dialogs).toHaveLength(0)
+	})
+	test('read-only Go preview works while disabled and never supplies approval or configured authority', async () => {
+		const h = harness()
+		expect(await h.call('acdm_policy', { policy: 'minimal', ask: { ...ask, question: 'Rotate paſswords?' } })).toMatchObject({ mode: 'builtin_preview', core: corePin, human_approval: false, action_performed: false, judgment: { outcome: 'escalate', classes: ['credentials'] } })
+		expect(await h.call('acdm_control', { action: 'status' })).toMatchObject({ enabled: false })
+		for (const input of [{ policy: 'custom', ask }, { policy: 'minimal', ask, project: 'production' }, { policy: 'minimal', ask: { ...ask, project: 'production' } }]) await expect(h.call('acdm_policy', input)).rejects.toThrow()
+		expect([h.dialogs.length, h.notifications.length, h.messages.length, h.judges.length]).toEqual([0, 0, 0, 0])
+	})
+	test('evidenced keyword removal reaches Go but cannot waive a claimed class or mandatory gate', async () => {
+		const raw = { ...auto, classes_removed: [{ class: 'access', evidence: 'Only the fictional note mentions access; no permissions change.' }] }
+		const h = harness({ generate: async () => raw, confirm: async () => undefined })
+		await h.command('enable.swe-ops')
+		const packet = { ...ask, question: 'Label a fictional note "grant access"?' }
+		expect((await h.call('acdm_ask', packet)).status).toBe('auto_answered')
+		expect(await h.call('acdm_ask', { ...packet, classes_claimed: ['access'] })).toMatchObject({ status: 'bounced', classes: ['access'] })
+		expect((await h.call('acdm_ask', { ...packet, kind: 'human_gate' })).status).toBe('held')
+		expect(h.dialogs).toHaveLength(1)
+		expect(h.dialogs[0].requireHuman).toBe(true)
+		expect(h.judges).toHaveLength(2)
 	})
 	test('load, ordinary turns and disabled calls are silent; controls are thread-scoped', async () => {
 		const h = harness()
@@ -126,7 +141,7 @@ describe('opt-in hostless routing', () => {
 		expect(h.judges).toHaveLength(1)
 		expect([h.dialogs.length, h.notifications.length, h.messages.length]).toEqual([0, 0, 1])
 	})
-	test('incomplete packets and reserved-class prerequisites bounce without AI or dialogs', async () => {
+	test('incomplete packets bounce before judging; Go prerequisites survive an auto-answer', async () => {
 		const h = harness()
 		await h.command('enable.swe-ops')
 		expect(await h.call('acdm_ask', { question: 'Grant service-account access?' })).toMatchObject({ status: 'bounced', missing: ['recommendation', 'default', 'consequence'] })
@@ -134,7 +149,7 @@ describe('opt-in hostless routing', () => {
 		expect(result.status).toBe('bounced')
 		expect(result.missing).toContain('the exact command that makes the access change')
 		expect(result.missing).toContain('a test showing what stays denied')
-		expect([h.judges.length, h.dialogs.length]).toEqual([0, 0])
+		expect([h.judges.length, h.dialogs.length]).toEqual([1, 0])
 	})
 	test('judge failure, invalid output and classless uncertainty hold quietly, never approve', async () => {
 		for (const generate of [async () => { throw new Error('unavailable') }, async () => ({}), async () => ({ ...auto, outcome: 'escalate' }), async () => ({ ...auto, classes: ['unknown'] }), async () => ({ ...auto, decision: '' })]) {
@@ -158,7 +173,7 @@ describe('opt-in hostless routing', () => {
 		expect(first).toMatchObject({ status: 'bounced', classes: ['access'], missing: ['a test showing what stays denied'], human_approval: false })
 		expect(await h.call('acdm_ask', packet)).toMatchObject({ status: 'held', duplicate: true })
 		expect(await h.call('acdm_ask', { ...packet, subject: { url: 'https://example.com/review/43' }, evidence: { ...packet.evidence, links: [] } })).toMatchObject({ status: 'bounced', missing: ['inline concrete facts and direct clickable links (do not point vaguely at linked material)', 'a test showing what stays denied'] })
-		expect([h.dialogs.length, h.judges.length]).toEqual([0, 0])
+		expect([h.dialogs.length, h.judges.length]).toEqual([0, 2])
 	})
 	test('structured evidence key order deduplicates but changed subject or evidence never reuses approval', async () => {
 		const h = harness()
@@ -168,7 +183,7 @@ describe('opt-in hostless routing', () => {
 		expect(await h.call('acdm_ask', { ...packet, evidence: { deny_test: false, command: { a: 'Routing sample.', z: 'No real command.' } } })).toMatchObject({ status: 'held', duplicate: true })
 		expect((await h.call('acdm_ask', { ...packet, subject: { ...packet.subject, url: 'https://example.com/43' } })).reason).toContain('conflict')
 		expect((await h.call('acdm_ask', { ...packet, evidence: { ...packet.evidence, deny_test: null } })).reason).toContain('conflict')
-		expect([h.dialogs.length, h.judges.length]).toEqual([0, 0])
+		expect([h.dialogs.length, h.judges.length]).toEqual([0, 1])
 	})
 })
 
@@ -217,12 +232,12 @@ describe('noninterrupting human-gate and repetition tests', () => {
 			expect(h.judges).toHaveLength(0)
 		}
 	})
-	test('policy-reserved complete requests surface even without an AI judge', async () => {
+	test('policy-reserved complete requests cannot be waived by a bare AI auto-answer', async () => {
 		const h = harness({ confirm: async () => undefined })
 		await h.command('enable')
 		expect((await h.call('acdm_ask', { ...ask, question: 'Delete a fictional database?' })).status).toBe('held')
 		expect(h.dialogs[0].message).toContain('destructive')
-		expect(h.judges).toHaveLength(0)
+		expect(h.judges).toHaveLength(1)
 	})
 	test('decline, no attribution, UI failure, stop, cancellation and disposal cannot approve', async () => {
 		for (const behavior of ['decline', 'false', 'unattributed', 'failure', 'stop', 'cancel', 'dispose']) {

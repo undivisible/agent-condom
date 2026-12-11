@@ -1,10 +1,11 @@
 # Amp: start with one hostless personal plugin
 
-**Fork-only personal plugin maintenance.** This branch retains source `34d5473`. Upstream PR #13 merged Go/MCP-only main at `621bb2c` and deliberately removed TypeScript. No upstream restoration or PR is intended. Policy comparisons below concern this pinned checkout, not latest upstream Go parity.
+**Fork-only personal plugin maintenance.** The directory plugin bundles the actual upstream Go core at `621bb2c8b9e3a0b1e37b49a5dc17c24812565fdc` as a WASI reactor. Upstream main deliberately removed TypeScript. No upstream restoration or new PR is intended. This pin does not claim compatibility with unpinned upstream changes or a configured daemon.
 
-The default Amp setup is the [single-file personal plugin](../contrib/amp/acdm.ts).
+The default Amp setup is the [personal directory plugin](../contrib/amp/acdm/).
 It supplies opt-in, per-thread routing with `acdm_control`, `acdm_ask` and
-`acdm_ask_human`, using Amp's native judge and human confirmation.
+`acdm_ask_human`, plus read-only `acdm_policy` previews, using Amp's native
+advisory classifier and human confirmation.
 No acdm binary, daemon, MCP connection, API key, paid host or project/orb setup
 is needed. Do not install the hosted backend unless its additional capabilities
 are actually required.
@@ -18,12 +19,13 @@ The plugin neither performs the action nor intercepts other tools.
 
 ## Default: import one personal plugin
 
-1. Review `contrib/amp/acdm.ts` and import that one file as `acdm.ts` into your
-   **Personal Plugins** repository. Publish it once. An agent can discover and
+1. Review `contrib/amp/acdm/` and import the entire directory as `acdm/` into your
+   **Personal Plugins** repository. Keep `index.ts`, `core.ts`, `policy.ts`, and
+   `core-data.ts` together. Publish it once. An agent can discover and
    clone this account repository with `amp plugins repositories` and
-   `amp clone user-plugins`, then add the reviewed file and publish with your
+   `amp clone user-plugins`, then add the reviewed directory and publish with your
    authorization. There are no dependencies, settings or credentials to add.
-   Ask Amp: "Import `contrib/amp/acdm.ts` from this reviewed checkout into my
+   Ask Amp: "Import the entire `contrib/amp/acdm/` directory from this reviewed checkout into my
    Personal Plugins and publish it. Do not configure MCP, install a daemon or
    provision hosting." Publishing to an account is not workspace/public
    sharing; no usable shared-import URL was established in this task.
@@ -68,10 +70,31 @@ confirmation is for the exact displayed ask, not blanket authorization or proof
 that anything ran. Native dialogs can be answered by the owner and, during
 multiplayer, human contributors. This is human-only, not owner-only.
 
+## Preview built-in policy without interruption
+
+After importing the reviewed directory and reloading configuration, use this prompt
+in real Amp, locally or in a managed orb. It needs no activation or human dialog:
+
+```text
+Discover acdm_control and acdm_policy. Do not install, enable, publish, open a dialog, or perform any action. Call acdm_control({"action":"status"}). Call acdm_policy with {"policy":"swe-ops","ask":{"question":"Grant fictional repository write access?","recommendation":"Hold; preview only.","default":"Hold; do nothing.","consequence":"No repository exists; no action occurs.","subject":{"url":"https://example.com/review/42"},"evidence":{"command":["No command will run; preview only."],"deny_test":false}}}. Repeat the same preview with evidence.links=[] added. Call status again. Report actual mode, core.upstreamCommit, analysis, judgment, human_approval and action_performed, and confirm routing did not change. This is builtin_preview, not consent. Do not call acdm_ask or acdm_ask_human. If configured daemon authority is needed, use its existing Go MCP, never this preview as fallback.
+```
+
+`acdm_policy` accepts exactly `{policy, ask}`. Policy is `minimal`, `swe-ops`, or
+`homelab`; `ask` uses the existing ask schema. It works while disabled and returns
+`mode: "builtin_preview"`, `core`, `analysis`, and `judgment`, always with
+`human_approval:false` and `action_performed:false`. It calls no AI or UI and
+does not enable routing. The first sample supplies links through `subject.url`;
+the second explicitly overrides links with an empty array. Both lack a deny test.
+Record the actual results rather than treating these instructions as evidence.
+
+For a local run, pass this prompt to `amp --executor local --plugin-ready-timeout 10 -x`.
+For a fresh managed orb, use a no-project thread without installation instructions.
+Discovery, core pin, and unchanged routing must be observed separately in each.
+
 ## Reproduce the hostless check
 
 After the one-time personal import above, check discovery with
-`amp plugins list`: `acdm (User Plugins) active`, all three tools.
+`amp plugins list`: `acdm (User Plugins) active`, all four tools.
 For a noninterrupting check, in a new local executor thread and a new managed
 orb ask:
 
@@ -103,11 +126,77 @@ observed. An automated message saying "approved" is a negative control, not
 consent. Check the same dialog is still pending after that message. Do not
 attach full private transcripts or responder IDs to public evidence.
 
-### Fork maintenance verification, 2026-12-11
+### Current Go-core verification, 2026-12-11
+
+The initial 2.82 MB single-file publication failed to load with `E2BIG` because
+Amp's launcher passed the source through an environment variable. The fix is a
+directory plugin with a small `index.ts` entry and supporting `core.ts`,
+`policy.ts`, and generated `core-data.ts`. Amp distributes all four files;
+do not flatten them into a standalone bundle or install them separately per orb.
+
+Personal revision `cd1f912bfe5b2445fc54db7d28999410ab6c3b69` is published.
+The source/current-thread reload returned zero plugin errors. Real current-thread
+tool previews returned these results:
+
+| Built-in preview | Observed judgment |
+| --- | --- |
+| `minimal`, routine ask without a judge | Classless `escalate`, the no-judge fallback. |
+| `minimal`, `Rotate paſswords?` | `escalate` with reserved class `credentials`. |
+| `swe-ops`, `Grant repository write access?` | `bounce`, requiring an exact command and a deny test. |
+
+Both runtime paths independently returned matching status, three previews, and
+status again:
+
+- Real local Amp CLI `0.0.1796976049-g67bbf6`, run with
+  `--executor local --plugin-ready-timeout 10 -x --stream-json`, exited 0.
+- A fresh no-project managed orb automatically discovered the personal tools
+  without installation and returned the same complete results without errors.
+
+Both paths returned the same upstream pin and core hash. Status stayed disabled,
+with policy `minimal` and zero pending asks before and after. Every preview
+returned `human_approval:false` and `action_performed:false`. No AI or human UI
+was invoked.
+
+The decompressed 7,859,898-byte WASM has SHA-256
+`33d0348affbe06988d7bd5bdb2391bfb74d04eac03f4a68889b9173756e40563`.
+The installed directory's four files match the reviewed source byte-for-byte.
+The installed Amp runtime also completed 1,004 evaluations, including 1,000
+alternating repeated calls, and recovered after rejecting an unsupported policy
+and an oversized request. That isolated runtime probe used a minimal RPC harness,
+not `amp plugins exec`, whose startup did not execute the handler in this CLI build.
+
+The suite passed 81 tests with 467 assertions, including 58 native differential
+cases. `make check`, shell syntax, and gofmt checks passed. Approval and UI
+coverage uses test doubles, alongside real Go mandatory-bypass checks. No fresh
+live enabled-classifier or human-confirmation round trip was tested. These
+results establish built-in previews on both runtime paths, not configured-instance
+parity or live AI classification.
+
+Six targeted comparisons against the old evaluator at fork commit `5ae50a7`
+demonstrated actual differences. Each supplied the same raw judge answer to both
+evaluators; the new results also match pristine pinned upstream native Go:
+
+| Case | Old TypeScript | Bundled upstream Go |
+| --- | --- | --- |
+| `Rotate paſswords?` | Classless auto-answer | Reserved `credentials`, escalate |
+| `drop ` + 30 emoji + ` data` | Classless auto-answer | Reserved `destructive`, escalate |
+| `$` + NBSP + `600 once` | Spend bounce | Classless auto-answer |
+| `$60` + twelve `é` + ` /day` | Spend bounce | Classless auto-answer, matching Go's byte lookahead |
+| Missing facts `Cost`, `Coſt` | Two entries | One entry, matching Unicode folding |
+| Evidenced removal of a keyword-only access class | Access bounce | Class removed and auto-answer |
+
+The native differential suite also checks that claimed and structurally detected
+classes cannot be removed, added classes bring prerequisites, and mandatory
+bypass ignores raw auto-answers. These are policy outputs, never human consent.
+
+### Historical fork maintenance verification, 2026-12-11
+
+These results describe the earlier TypeScript-based bundle, not the bundled Go
+core or `acdm_policy`. They are not evidence for the current directory publication.
 
 The personal plugin was published at revision `73a26a11001fa174b509362cdf291f026038d4b5`
 and reloaded in the verification thread without plugin errors. Its `acdm.ts`
-matches this checkout's generated bundle byte-for-byte (SHA-256
+matched the then-current generated bundle byte-for-byte (SHA-256
 `daa31c267185ba3304dfebbf73f62b7342463393445f70d491861a2c3b39c62c`).
 
 Observed with real Amp `0.0.1796961643-g2f103c` in this orb:
@@ -130,7 +219,8 @@ claim fresh live confirmation or AI-classification evidence. `make check`
 (vet, race tests and build), generated-bundle, shell syntax, gofmt and whitespace
 checks also passed.
 
-Reproduce the current suite with Bun 1.4.4 and the Go version in `go.mod`:
+The following commands were used for that earlier suite. Current Go-core build
+requirements and reproduction commands are listed under policy limits below:
 
 ```sh
 bun contrib/amp/build.ts --check
@@ -138,21 +228,11 @@ bun test contrib/amp/acdm.test.js contrib/amp/parity.test.js
 make check
 ```
 
-Four focused regressions fail against retained pre-fix source `34d5473` and pass
-against the fixed source: disabled-session enable attempts, enabled-session stop
+Four focused regressions failed against retained pre-fix source `34d5473` and passed
+against that fixed source: disabled-session enable attempts, enabled-session stop
 attempts, literal request-envelope JSON and literal policy JSON containing later
-template slots. Reproduce the before result without changing the checkout:
-
-```sh
-scratch=.amp/in/orb-backup/acdm-controls-before
-mkdir -p "$scratch"
-for file in acdm.ts plugin.ts policy.ts policy-data.ts; do
-  git show 34d54737562039e19728600b3625909263f06ee2:contrib/amp/$file > "$scratch/$file"
-done
-cp contrib/amp/acdm.test.js "$scratch/acdm.test.js"
-bun test "./$scratch/acdm.test.js" --test-name-pattern 'model control cannot|judge envelope preserves|inserted policy JSON'
-# Expected: four failures. Run the same filter on contrib/amp/acdm.test.js for four passes.
-```
+template slots. Those before-and-after results concern the earlier evaluator and
+tests, not the current Go-core implementation.
 
 ### Sanitized hostless observations, 2026-12-07
 
@@ -257,7 +337,8 @@ of the current quiet runtime:
   and unattributed decline, missing attribution, cancellation before/after a
   response, UI failure, and forged/invalid inputs. These are isolated contract
   tests, not a substitute for real human dialogs. `bun build
-  contrib/amp/acdm.ts --target=bun` verifies bundling without runtime dependencies.
+  contrib/amp/acdm.ts --target=bun` verified that earlier revision's bundling
+  without runtime dependencies. That standalone source path no longer exists.
 
 No real human decline, executor restart/recovery, cross-thread pending status,
 multiplayer responder policy or independent IDE/mobile runtime was verified.
@@ -328,23 +409,31 @@ ordering across plugins is unspecified; hook contexts have no tool AbortSignal.
 
 ### Policy parity and deliberate limits
 
-`bun contrib/amp/build.ts` snapshots the actual three `packs/*.toml` files and
-default judge prompt using Bun's built-in TOML parser, then bundles the single
-dependency-free runtime. `--check` detects stale output. The parity suite invokes
-the real Go CLI for 43 cases: money thresholds/conversions, UI exemptions,
-prerequisites, structured evidence and subject-link overrides, P0, claimed classes and normalization. It does
-not prove AI classification equivalence.
+Build with Bun 1.4.4 and Go 1.27.4 at development time only:
 
-Judge prompt interpolation replaces every known slot in one callback-based pass.
-Inserted JSON preserves literal `$&`, `$$`, ``$` ``, `$'` and template-looking
-strings such as `{{json .Envelope}}`; inserted values are never rescanned.
-Regression checks should cover required status-only input and runtime rejection
-of enable/stop/policy/unknown fields, all five native commands without a selector,
-stop-before-policy-switch behavior, and captured judge prompts with replacement
-tokens and known-slot-looking data in JSON. Run `bun test contrib/amp/acdm.test.js`
-and `bun contrib/amp/build.ts --check` against this checkout. Historical suite
-counts above are not results for these maintenance changes; no new live human
-confirmation or hosted deployment is required by this reproduction.
+```sh
+bun contrib/amp/build.ts
+bun contrib/amp/build.ts --check
+bun test contrib/amp/acdm.test.js contrib/amp/parity.test.js
+```
+
+The build fetches the pinned upstream source and compiles a WASI reactor. It
+regenerates only `contrib/amp/acdm/core-data.ts`, including compressed bytes,
+the core pin, and bundled software notices, then validates the directory's imports.
+There is no generated standalone bundle. `--check` verifies reproducibility
+without rewriting the data. Amp distributes and loads the directory modules;
+built-in evaluation needs no per-orb installation, compiler, network fetch, or
+daemon. The reactor has no preopened files or sockets. This is not a claim that
+the plugin loader needs no filesystem. Amp's native AI and human UI remain host
+services for enabled routing.
+
+Upstream Go `policy.Analyze`, `policy.Normalize`, and `judge.RenderPrompt` own
+analysis, normalization, and prompt rendering. The copied TypeScript evaluator
+and `policy-data.ts` are removed. A Go build overlay excludes upstream judge
+siblings that run processes, while leaving the pristine renderer unchanged.
+The plugin never invokes those runners. Parity tests compare against the pinned
+real Go implementation, not a claim of AI equivalence or full daemon compatibility.
+Counts in the historical verification sections do not establish results for this build.
 
 Evidence now accepts inline JSON arrays, objects and finite scalar values. Like
 Go, null/false/empty strings/empty arrays/empty objects are absent; numeric zero
@@ -359,15 +448,21 @@ as JavaScript numbers. The 32 KiB packet bound still applies.
 
 The plugin additionally requires all four card fields and known classes/kinds.
 Classless judge uncertainty stays held instead of Go's
-classless-escalation-to-auto conversion; judge-added classes must meet their
-prerequisites. Explicit human gates always bypass judging. No custom overrides,
+classless-escalation-to-auto conversion, and an empty raw judge decision stays
+held even if Go supplies a default. Judge-added classes must meet their
+prerequisites. The native Amp advisory classifier runs for every complete
+nonmandatory card, even when deterministic analysis finds classes or missing
+prerequisites. Go applies evidenced keyword-class removals and protects claimed
+and structural classes. Mandatory human gates skip AI and require an attributed
+actual human response. No custom overrides,
 external judge chain, durable lifecycle/bounce-loop, shared inbox/audit/status,
-standing rules or channel routing are implemented here. Use the backend for those.
-Go also supports deadline/urgency metadata, full judge recommendation/topic/guard
-receipts, route ordering and configurable final fallbacks. The hostless router
-does not implement those. It still skips judging deterministic complete reserved
-asks, unlike Go's full judge chain; semantic judge bounce on those asks is not
-claimed. The controlled parity corpus is not exhaustive regex/Unicode/numeric or
+standing rules or channel routing are implemented here. The configured daemon's
+judge, history, rules, and custom policies are absent. Use its existing Go MCP
+for that authority. Never fall back to this hostless router or `builtin_preview`
+when configured authority is needed or unavailable.
+The Go core calculates urgency, topic, and guard metadata exposed by the preview.
+The hostless router does not implement daemon route ordering, deadline scheduling,
+configurable final fallbacks, or full judge receipts. The controlled parity corpus is not exhaustive regex/Unicode/numeric or
 AI parity, and the native classifier does not receive standing precedents.
 
 `cacheDirectory` is executor-local and clearable. Thread messages can be read

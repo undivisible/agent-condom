@@ -19,8 +19,36 @@ policy. Models may only inspect with `acdm_control({action: "status"})`;
 enable, stop, policy and unknown tool inputs are rejected even if the schema
 is bypassed. If routing is disabled, report that state and let the human use
 the native command; do not attempt to activate it through tools or shell commands.
-This retained personal plugin is fork-only, not an upstream TypeScript restoration
-or a claim of latest upstream Go parity; see the Amp guide's snapshot note.
+This personal plugin is fork-only, not an upstream TypeScript restoration or a
+new upstream PR. Its `contrib/amp/acdm/` directory bundles the actual upstream Go core pinned
+to `621bb2c8b9e3a0b1e37b49a5dc17c24812565fdc` as a WASI reactor. Go
+`Analyze`, `Normalize`, and `RenderPrompt` own policy and prompt logic; copied
+TypeScript evaluation and policy data are removed. Builds require Bun 1.4.4 and
+Go 1.27.4 only at development time. Import the whole directory with `index.ts`,
+`core.ts`, `policy.ts`, and generated `core-data.ts`. Amp distributes these
+modules automatically; built-in evaluation needs no per-orb installation,
+compiler, network fetch, or daemon. Do not flatten the directory into a
+single-file bundle, which failed to launch with `E2BIG`. The build regenerates
+only core data with bundled notices and validates imports; `--check` verifies
+reproducibility. The Go overlay excludes process-running judge siblings and
+preserves the upstream renderer.
+
+Use read-only `acdm_policy({policy: "minimal", ask: {...}})` to preview `minimal`,
+`swe-ops`, or `homelab` with the existing ask schema, even while disabled. It
+returns the core pin, analysis, and judgment in `builtin_preview` mode, with
+`human_approval:false` and `action_performed:false`. It calls no AI or UI and
+does not enable routing. Follow the Amp guide's noninterrupting real-Amp preview
+instructions; a preview is never consent.
+
+When enabled, Amp's advisory classifier runs on every complete nonmandatory card,
+including deterministic classes and prerequisites. Go allows evidenced keyword
+removals but protects claimed and structural classes. Mandatory gates skip AI
+and require an attributed actual human. The adapter still requires all four
+card fields, validates unknown classes, and holds classless escalation or an
+empty raw judge decision. The bundled core has none of a configured daemon's
+judge, history, rules, or custom policies. Use that existing Go MCP authority for
+configured decisions, never the hostless router or preview as a fallback.
+
 It needs no daemon, MCP, credentials or per-orb install. Stop after importing it
 unless the human needs full acdm's shared durable queue, custom project policy,
 external judge chain or audit; those require the optional single hosted backend.
