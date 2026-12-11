@@ -10,8 +10,17 @@ you reach steps 5 and 9. They are the detailed references.
 
 **Amp default: import one personal plugin.** Start with [the Amp guide](amp.md),
 not the machine-install steps below. Its hostless subset starts disabled per
-thread; Enable/Status/Stop controls, built-in policy packs and native judging
+thread; human-only native commands, built-in policy packs and native judging
 keep routine decisions quiet and only surface complete reserved/human-only asks.
+The human chooses `acdm.enable` (minimal), `acdm.enable.swe-ops` or
+`acdm.enable.homelab` directly, without a selection dialog, and uses native
+`acdm.status`/`acdm.stop` to inspect/disable routing. Stop before changing active
+policy. Models may only inspect with `acdm_control({action: "status"})`;
+enable, stop, policy and unknown tool inputs are rejected even if the schema
+is bypassed. If routing is disabled, report that state and let the human use
+the native command; do not attempt to activate it through tools or shell commands.
+This retained personal plugin is fork-only, not an upstream TypeScript restoration
+or a claim of latest upstream Go parity; see the Amp guide's snapshot note.
 It needs no daemon, MCP, credentials or per-orb install. Stop after importing it
 unless the human needs full acdm's shared durable queue, custom project policy,
 external judge chain or audit; those require the optional single hosted backend.

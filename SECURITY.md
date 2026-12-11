@@ -27,7 +27,13 @@ relying on it.
 
 - **Hostless Amp subset.** The optional personal plugin is a cooperative
   explicit-ask router, not universal interception. It is off until enabled
-  for the thread, uses snapshots of built-in packs, and quietly judges routine
+  for the thread by the human through native `acdm.enable` (minimal),
+  `acdm.enable.swe-ops` or `acdm.enable.homelab`. Native `acdm.status` and
+  `acdm.stop` inspect and disable routing; stop before changing active policy.
+  These commands open no policy selection dialog. The model-callable
+  `acdm_control` requires exactly `{action: "status"}` and rejects enable,
+  stop, policy and other inputs at runtime even if its schema is bypassed.
+  The plugin uses pinned snapshots of built-in packs, and quietly judges routine
   asks through Amp's native AI. Auto-answers are advisory, never human consent.
   Reserved and explicit human-only decisions use `requireHuman`; only an affirmative
   response with attributed human identity approves the exact ask. Contributors
@@ -40,6 +46,11 @@ relying on it.
   secrets. It has no backend, persistent shared queue, arbitrary project policy
   or remembered authority. Existing mandatory approvals still apply; the result
   is not a transferable authorization token. State resets on executor reload.
+  Judge prompt slots are interpolated once with a replacement callback;
+  JSON data containing literal `$&`, `$$`, ``$` ``, `$'` or template-looking
+  strings is preserved, not interpreted as replacement syntax or rescanned as
+  template slots. This is data preservation, not a guarantee against semantic
+  prompt injection. This fork-only snapshot does not claim latest upstream Go parity.
 - **Local API.** The daemon binds to loopback (`127.0.0.1`) for the local API.
   It is not meant to be exposed on a network interface.
 - **Optional remote workers.** `acdm mcp serve` is a separate worker-only

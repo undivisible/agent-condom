@@ -2,6 +2,8 @@
 
 > **Practice safe autonomy.** `agent-condom` (`acdm`) is a self-hostable human firewall for AI agent fleets.
 
+**Personal Amp plugin: fork-only maintenance.** This branch retains the plugin from `34d5473`. Upstream PR #13 merged Go/MCP-only main at `621bb2c` and deliberately removed TypeScript. No upstream restoration or PR is intended. The pinned plugin snapshot does not claim parity with latest upstream Go.
+
 [![CI](https://github.com/Git-on-my-level/agent-condom/actions/workflows/ci.yml/badge.svg)](https://github.com/Git-on-my-level/agent-condom/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![go 1.24](https://img.shields.io/badge/go-1.24-00ADD8.svg)](go.mod)
@@ -34,6 +36,8 @@ Paste this into the agent you already use (Amp, Claude Code, Codex, T3 Code, Her
 
 > Set up agent-condom for me by following https://github.com/Git-on-my-level/agent-condom/blob/main/docs/onboarding.md
 
+For the retained personal Amp plugin, use `docs/onboarding.md` and `docs/amp.md` from this reviewed fork maintenance checkout instead; upstream main no longer supplies the TypeScript plugin.
+
 ### Or do it yourself
 
 ```sh
@@ -58,7 +62,7 @@ acdm mcp config --client claude-code     # prints the command that wires Claude 
 
 New installs start in `shadow` mode: asks are judged and recorded but never delivered. Run `acdm mode default live` only with your human's explicit approval, once `acdm report` looks right.
 
-**Amp default:** import the [single hostless personal plugin](contrib/amp/acdm.ts) once, then explicitly enable it per thread with **acdm: Enable**. Status/Stop controls follow Amp's Goal pattern. No dialogs run on load or ordinary turns. `acdm_ask` quietly routes routine decisions using built-in packs and Amp's native judge, bounces incomplete asks, and presents only complete reserved/human-only asks as concise native cards. `acdm_ask_human` preserves mandatory human approvals. No daemon, MCP, secrets or paid host is required. This is a tested built-in-policy subset, not arbitrary project configuration or shared durable acdm state. Puck/Spaces themselves do not load plugins. See [Amp setup and verification](docs/amp.md).
+**Amp default in this fork:** import the [single hostless personal plugin](contrib/amp/acdm.ts) once. The human enables each thread through a direct native command: `acdm.enable` (minimal), `acdm.enable.swe-ops`, or `acdm.enable.homelab`. Native `acdm.status` inspects routing and `acdm.stop` disables it; stop before changing active policy. No selection dialog is used. The model-callable `acdm_control` accepts only `{action: "status"}`; it cannot enable, stop or change policy, even if schema validation is bypassed. No dialogs run on load or ordinary turns. `acdm_ask` quietly routes routine decisions using built-in packs and Amp's native judge, bounces incomplete asks, and presents only complete reserved/human-only asks as concise native cards. `acdm_ask_human` preserves mandatory human approvals. No daemon, MCP, secrets or paid host is required. This is a tested built-in-policy subset, not arbitrary project configuration or shared durable acdm state. Puck/Spaces themselves do not load plugins. See [Amp setup and verification](docs/amp.md).
 
 For full acdm across Amp, optionally host one daemon/policy/store and authenticated worker gateway, then connect one personal Remote MCP Definition. Choose this client **instead of** the hostless plugin when shared durable asks, remembered rules, judge, audit or channels are required. Hosting is not supplied by the plugin; [Cloudflare Workers standalone needs a port](docs/amp-hosting.md), not a proxy labeled as hosting. Amp is not a supported judge.
 

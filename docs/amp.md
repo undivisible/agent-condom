@@ -1,5 +1,7 @@
 # Amp: start with one hostless personal plugin
 
+**Fork-only personal plugin maintenance.** This branch retains source `34d5473`. Upstream PR #13 merged Go/MCP-only main at `621bb2c` and deliberately removed TypeScript. No upstream restoration or PR is intended. Policy comparisons below concern this pinned checkout, not latest upstream Go parity.
+
 The default Amp setup is the [single-file personal plugin](../contrib/amp/acdm.ts).
 It supplies opt-in, per-thread routing with `acdm_control`, `acdm_ask` and
 `acdm_ask_human`, using Amp's native judge and human confirmation.
@@ -29,11 +31,15 @@ The plugin neither performs the action nor intercepts other tools.
    need **Reload Configuration**. Do not repeat the import in each project,
    machine or orb. `amp plugins add` installs a machine-local copy; that is
    not the personal/global path.
-3. Enable only the current thread using palette command `acdm.enable` or
-   `acdm_control({action: "enable"})`. Use `acdm.status`/`acdm.stop` (or the
-   corresponding tool actions) to inspect or stop routing. Default policy is
-   `minimal`; explicit enable also accepts `swe-ops` or `homelab`. Stop before
-   changing policy. Loading, ordinary turns and successful turn completion do
+3. The human enables only the current thread using native palette command
+   `acdm.enable` (minimal), `acdm.enable.swe-ops` or `acdm.enable.homelab`.
+   These direct named commands use no selection dialog. Native `acdm.status`
+   inspects routing and `acdm.stop` disables it. Stop before changing active
+   policy. The model-callable `acdm_control` requires exactly
+   `{action: "status"}`; runtime validation rejects enable, stop, policy and
+   unknown inputs even if the schema is bypassed. Models report disabled state
+   and let the human activate routing, rather than trying tools or shell commands.
+   Loading, ordinary turns and successful turn completion do
    not prompt or continue work. Cancellation/error stops routing; reload starts
    disabled. This borrows the explicit thread controls from Amp's official
    [Goal example](https://ampcode.com/docs/customize/plugins), not its autonomous
@@ -70,14 +76,24 @@ For a noninterrupting check, in a new local executor thread and a new managed
 orb ask:
 
 ```text
-Discover acdm_control and acdm_ask. Do not install anything or open a human dialog. Check status starts disabled and an ask returns disabled. Enable minimal. Submit a routine ask: question "Use blue for a fictional scratch note?", recommendation "Use blue.", default "Hold; leave unchanged.", consequence "No note exists; no action occurs.", idempotency_key "quiet-blue". Repeat exactly; report dedupe status. Submit question "Delete a fictional database?", recommendation "Hold.", default "Hold.", but OMIT consequence; report missing card fields. Stop and check a subsequent ask is disabled. Never call acdm_ask_human or a complete reserved ask in this check. Perform no actions. Report actual statuses and human_approval values.
+Discover acdm_control and acdm_ask. Do not install anything or open a human dialog. Call acdm_control with {"action":"status"}; check status starts disabled and a question-only ask returns disabled. Perform no actions. Report actual statuses and human_approval values. Do not enable, stop or change policy through tools or shell commands.
 ```
 
-For the local CLI, `amp --executor local -x --stream-json` can read that
-prompt from a file. These checks require no human dialog.
-For the managed orb, start a no-project thread with that prompt and no install
-or configuration instructions. Separately, only when a human explicitly agrees
-to a live approval test, enable routing and submit one harmless
+For the local CLI, `amp --executor local -x --stream-json` can read that prompt
+from a file. For a managed orb, use a no-project thread with no installation
+instructions. These disabled-state checks need no dialog. To test enabled
+routing in the same executor session, the human first runs native `acdm.enable`,
+then asks the model to submit the routine blue-note sample (question "Use blue
+for a fictional scratch note?", recommendation "Use blue.", default "Hold; leave
+unchanged.", consequence "No note exists; no action occurs.", key `quiet-blue`),
+repeat it exactly, and report dedupe status. Next submit a fictional deletion
+question with recommendation/default "Hold." but omit consequence; expect a
+bounce rather than a card. The human then runs native `acdm.stop`; a subsequent
+status query and question-only ask must be disabled. Never ask the model to
+enable or stop. Do not submit a complete reserved ask in this quiet check.
+
+Separately, only when a human explicitly agrees to a live approval test and
+enables routing through a native command, submit one harmless
 `acdm_ask_human` with all four card fields. The owner can answer directly
 or relay it from another owned thread using `get_thread_status` with
 `relay_dialogs: true`. The agent must never supply the human answer.
@@ -87,7 +103,62 @@ observed. An automated message saying "approved" is a negative control, not
 consent. Check the same dialog is still pending after that message. Do not
 attach full private transcripts or responder IDs to public evidence.
 
+### Fork maintenance verification, 2026-12-11
+
+The personal plugin was published at revision `73a26a11001fa174b509362cdf291f026038d4b5`
+and reloaded in the verification thread without plugin errors. Its `acdm.ts`
+matches this checkout's generated bundle byte-for-byte (SHA-256
+`daa31c267185ba3304dfebbf73f62b7342463393445f70d491861a2c3b39c62c`).
+
+Observed with real Amp `0.0.1796961643-g2f103c` in this orb:
+
+- The discovered `acdm_control` schema exposes only required `action: "status"`.
+- Direct tool attempts to enable or stop return `Status only; use native acdm commands to change routing`.
+- Amp strips an extra `policy` field from a status call before plugin dispatch;
+  that call returns status without changing policy. Direct-handler tests bypass
+  this transport normalization and verify that the plugin rejects extra fields.
+- Before and after the attempts, routing remains disabled, policy minimal,
+  with zero pending asks. The harmless blue-note ask returns `disabled`,
+  `human_approval=false` and `action_performed=false`. No human card appeared.
+  No native activation or live human confirmation was requested for this check.
+
+The automated suite passed 64 tests with 364 assertions, including 43 comparisons
+against this checkout's real Go CLI. The native-command harness exercises all
+three policies, stop-before-switch behavior, quiet routine/repeated calls and
+mandatory human gates. Its UI and AI are isolated test doubles; this does not
+claim fresh live confirmation or AI-classification evidence. `make check`
+(vet, race tests and build), generated-bundle, shell syntax, gofmt and whitespace
+checks also passed.
+
+Reproduce the current suite with Bun 1.4.4 and the Go version in `go.mod`:
+
+```sh
+bun contrib/amp/build.ts --check
+bun test contrib/amp/acdm.test.js contrib/amp/parity.test.js
+make check
+```
+
+Four focused regressions fail against retained pre-fix source `34d5473` and pass
+against the fixed source: disabled-session enable attempts, enabled-session stop
+attempts, literal request-envelope JSON and literal policy JSON containing later
+template slots. Reproduce the before result without changing the checkout:
+
+```sh
+scratch=.amp/in/orb-backup/acdm-controls-before
+mkdir -p "$scratch"
+for file in acdm.ts plugin.ts policy.ts policy-data.ts; do
+  git show 34d54737562039e19728600b3625909263f06ee2:contrib/amp/$file > "$scratch/$file"
+done
+cp contrib/amp/acdm.test.js "$scratch/acdm.test.js"
+bun test "./$scratch/acdm.test.js" --test-name-pattern 'model control cannot|judge envelope preserves|inserted policy JSON'
+# Expected: four failures. Run the same filter on contrib/amp/acdm.test.js for four passes.
+```
+
 ### Sanitized hostless observations, 2026-12-07
+
+These are historical observations of earlier revisions, including their older
+model-mutable controls and suite counts, not proof of the status-only controls
+or interpolation fix. Reproductions below use the current human-native controls.
 
 #### Structured-evidence follow-up
 
@@ -115,7 +186,8 @@ attach full private transcripts or responder IDs to public evidence.
   of local execute-mode lifecycle persistence or shared/durable state.
 
 Reproduce with the same local execute invocation above (add
-`--plugin-ready-timeout 10`) and in a fresh managed orb. Enable `swe-ops`, then
+`--plugin-ready-timeout 10`) and in a fresh managed orb. The human runs native
+`acdm.enable.swe-ops` (after `acdm.stop` if another policy is active), then
 submit this exact `acdm_ask` packet; never replace the false deny test with valid
 evidence in this noninterrupting check:
 
@@ -124,7 +196,8 @@ evidence in this noninterrupting check:
 ```
 
 Repeat exactly; then submit a distinct key `structured-empty-links` and add
-`evidence.links=[]`, leaving `deny_test=false`. Stop; status and a question-only
+`evidence.links=[]`, leaving `deny_test=false`. The human runs native `acdm.stop`;
+status via `acdm_control({action: "status"})` and a question-only
 ask must be disabled. Do not call human tools or submit complete reserved asks.
 
 #### Earlier quiet-routing baseline
@@ -262,6 +335,17 @@ the real Go CLI for 43 cases: money thresholds/conversions, UI exemptions,
 prerequisites, structured evidence and subject-link overrides, P0, claimed classes and normalization. It does
 not prove AI classification equivalence.
 
+Judge prompt interpolation replaces every known slot in one callback-based pass.
+Inserted JSON preserves literal `$&`, `$$`, ``$` ``, `$'` and template-looking
+strings such as `{{json .Envelope}}`; inserted values are never rescanned.
+Regression checks should cover required status-only input and runtime rejection
+of enable/stop/policy/unknown fields, all five native commands without a selector,
+stop-before-policy-switch behavior, and captured judge prompts with replacement
+tokens and known-slot-looking data in JSON. Run `bun test contrib/amp/acdm.test.js`
+and `bun contrib/amp/build.ts --check` against this checkout. Historical suite
+counts above are not results for these maintenance changes; no new live human
+confirmation or hosted deployment is required by this reproduction.
+
 Evidence now accepts inline JSON arrays, objects and finite scalar values. Like
 Go, null/false/empty strings/empty arrays/empty objects are absent; numeric zero
 is present, arrays flatten to newline-separated text, and an explicit evidence
@@ -305,7 +389,8 @@ requires the other.** No per-orb daemon is needed in either mode.
 See [optional hosting requirements](amp-hosting.md) for Amp Box and genuine
 Cloudflare Workers considerations. No Box, Cloudflare deployment or personal
 acdm account connection was created in this task. The hosted transport has local
-smoke evidence below, not a verified durable global deployment. The PR stays draft.
+smoke evidence below, not a verified durable global deployment. Historical PR
+status below is not a request for a new upstream PR or hosting.
 
 ## Prepare the central host
 
@@ -520,7 +605,9 @@ access, or an existing human channel. For those workflows, see
 | [Fresh native worker orb before connection](https://ampcode.com/threads/T-01a24ec8-547a-71ef-87b9-3144f2d3e06c) | Independently observed no acdm binary, configuration, or inherited acdm tools before connection. | It is a baseline, not a successful remote call. |
 | Personal account definition and cross-client calls | Not verified. | Human approval, persistent HTTPS deployment, secret entry, and local-client plus fresh-orb ask/status/withdraw proof. |
 
-Keep the PR in draft until the remaining connection evidence is reviewed.
+The original transport work treated the missing connection evidence as a draft-PR
+gate. That is historical context, not a current instruction to open or maintain
+an upstream PR. No new hosting or live confirmations are part of this fork maintenance.
 
 ### Sanitized observed HTTP results
 
@@ -548,5 +635,5 @@ For transport checks without a public host, run the gateway as above against a
 disposable daemon and register `http://127.0.0.1:7466/mcp` only in a private
 disposable local Amp settings file. Supply the worker token via that file, not
 command arguments. This loopback test deliberately bypasses HTTPS termination;
-it cannot establish account-level inheritance. The PR includes complete fixture,
+it cannot establish account-level inheritance. The historical PR included complete fixture,
 local-client and sanitized-result reproduction steps.

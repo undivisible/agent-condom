@@ -23,8 +23,9 @@ and this project uses semantic versioning once it reaches v1.
 - Amp MCP asker setup and instruction-based `AGENTS.md` front-door integration,
   with explicit config scope review and human approval boundaries. Amp is not
   a supported judge.
-- Default hostless Amp personal plugin with Goal-style per-thread Enable/Status/
-  Stop, quiet native judging, built-in policy routing, incomplete-ask bounce,
+- Fork-retained hostless Amp personal plugin with human-only native per-thread
+  `acdm.enable` (minimal), `acdm.enable.swe-ops`, `acdm.enable.homelab`,
+  `acdm.status` and `acdm.stop` commands, quiet native judging, built-in policy routing, incomplete-ask bounce,
   concise human-only decision cards and pending-notification deduplication.
   No daemon, credentials or MCP. This subset does not claim arbitrary project
   policy, shared durable asks or universal tool interception.
@@ -58,6 +59,17 @@ and this project uses semantic versioning once it reaches v1.
 
 ### Changed
 
+- Personal Amp maintenance is fork-only, based on retained source `34d5473`.
+  Upstream PR #13 merged Go/MCP-only main at `621bb2c` and deliberately removed
+  TypeScript; no upstream restoration or PR is intended, and this pinned
+  snapshot does not claim parity with latest upstream Go.
+- Model-callable `acdm_control` is strictly status-only: required
+  `{action: "status"}`, with runtime rejection of enable, stop, policy and
+  unknown inputs even when schema validation is bypassed. Human native commands
+  select policy directly without a selection dialog; stop before changing an active policy.
+- Native judge prompt interpolation replaces all known slots in one callback
+  pass, preserving literal `$&`, `$$`, ``$` ``, `$'` and template-looking
+  strings in JSON without rescanning inserted data.
 - MCP tools are renamed to `acdm_ask`, `acdm_status` and `acdm_withdraw`. The
   `gatekeeper_*` names still work when called but are no longer listed.
 
