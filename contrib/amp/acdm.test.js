@@ -3,6 +3,7 @@ import plugin from './acdm/index.ts'
 import { corePin, evaluate } from './acdm/core.ts'
 
 const ask = { question: 'Use blue in a fictional note?', recommendation: 'Use blue.', default: 'Hold; do nothing.', consequence: 'Reversible color choice; no real note or action.' }
+const humanAsk = { ...ask, evidence: { approval_requirement: 'The sample task explicitly requires a fresh human-only decision for this action, even with standing task authorization.' } }
 const auto = { outcome: 'auto_answer', classes: [], missing: [], decision: 'Use blue for this reversible note.' }
 const literal = "$& $$ $` $' {{json .Envelope}} {{json .Classes}} {{json .Thresholds}} {{json .Analysis}} {{json .Precedents}} {{.Now}}"
 
@@ -30,7 +31,7 @@ describe('automatic hostless routing', () => {
 		expect(await h.call('acdm_ask', ask)).toMatchObject({ status: 'auto_answered', human_approval: false })
 		expect(h.judges).toHaveLength(1)
 		expect(h.dialogs).toHaveLength(0)
-		expect(await h.call('acdm_ask_human', { ...ask, question: 'Human-only fictional decision?' })).toMatchObject({ status: 'held', human_approval: false })
+		expect(await h.call('acdm_ask_human', { ...humanAsk, question: 'Human-only fictional decision?' })).toMatchObject({ status: 'held', human_approval: false })
 		expect(h.dialogs).toHaveLength(1)
 		expect(h.dialogs[0].requireHuman).toBe(true)
 		expect(h.judges).toHaveLength(1)
@@ -92,7 +93,7 @@ describe('automatic hostless routing', () => {
 		const packet = { ...ask, question: 'Label a fictional note "grant access"?' }
 		expect((await h.call('acdm_ask', packet)).status).toBe('auto_answered')
 		expect(await h.call('acdm_ask', { ...packet, classes_claimed: ['access'] })).toMatchObject({ status: 'bounced', classes: ['access'] })
-		expect((await h.call('acdm_ask', { ...packet, kind: 'human_gate' })).status).toBe('held')
+		expect((await h.call('acdm_ask', { ...packet, kind: 'human_gate', evidence: humanAsk.evidence })).status).toBe('held')
 		expect(h.dialogs).toHaveLength(1)
 		expect(h.dialogs[0].requireHuman).toBe(true)
 		expect(h.judges).toHaveLength(2)
@@ -130,7 +131,7 @@ describe('automatic hostless routing', () => {
 		expect(h.messages[0].content).toContain('Carry out explicit human instructions without asking for the same permission again')
 		expect(h.messages[0].content).toContain('Routine Git inspection, task-only staging, commits and non-force pushes')
 		expect(h.messages[0].content).toContain('Honor read-only and explicit no-commit/no-push instructions')
-		expect(h.messages[0].content).toContain('scope materially changes')
+		expect(h.messages[0].content).toContain('scope or destination materially changes')
 		expect(h.messages[0].content).toContain('requires fresh human approval')
 		await h.commands.get('acdm.status').handler(h.context())
 		await h.commands.get('acdm.stop').handler(h.context())
@@ -267,11 +268,24 @@ describe('automatic hostless routing', () => {
 })
 
 describe('noninterrupting human-gate and repetition tests', () => {
+	test('human-only calls must identify the outstanding approval before opening a card', async () => {
+		const h = harness({ confirm: async () => undefined })
+		const packet = { ...ask, question: 'Approve pushing the verified commit to main and deploying to the established target?', idempotency_key: 'delivery' }
+		for (const [name, kind] of [['acdm_ask_human', 'decision'], ['acdm_ask', 'human_gate'], ['acdm_ask', 'ui_approval']]) {
+			for (const requirement of [undefined, '', '  ', null, true, { rule: 'requires approval' }, 'é'.repeat(4097)]) {
+				expect(await h.call(name, { ...packet, kind, evidence: requirement === undefined ? {} : { approval_requirement: requirement } })).toMatchObject({ status: 'bounced', missing: ['evidence.approval_requirement'], human_approval: false })
+			}
+		}
+		expect([h.dialogs.length, h.judges.length]).toEqual([0, 0])
+		expect(await h.call('acdm_ask_human', { ...packet, evidence: { approval_requirement: 'The release policy explicitly requires a fresh human confirmation for every production release, even after a standing deploy instruction.' } })).toMatchObject({ status: 'held', human_approval: false })
+		expect(h.dialogs).toHaveLength(1)
+		expect(h.dialogs[0].requireHuman).toBe(true)
+	})
 	test('one native card per exact pending action; changed idempotency content conflicts and no approval is reused', async () => {
 		let resolve, options
 		const h = harness({ confirm: (dialog) => { options = dialog; return new Promise((done) => { resolve = done }) } })
 		await h.command('enable')
-		const packet = { ...ask, idempotency_key: 'action-1' }
+		const packet = { ...humanAsk, idempotency_key: 'action-1' }
 		const first = h.call('acdm_ask_human', packet)
 		for (let i = 0; i < 20; i++) expect(await h.call('acdm_ask_human', packet)).toMatchObject({ status: 'pending', duplicate: true, human_approval: false })
 		expect((await h.call('acdm_ask_human', { ...packet, consequence: 'Changed blast radius' })).reason).toContain('conflict')
@@ -292,12 +306,12 @@ describe('noninterrupting human-gate and repetition tests', () => {
 		let resolve
 		const h = harness({ confirm: () => new Promise((done) => { resolve = done }) })
 		await h.command('enable')
-		const first = h.call('acdm_ask_human', ask)
-		expect(await h.call('acdm_ask_human', { ...ask, question: 'Different action?' })).toMatchObject({ status: 'held', human_approval: false })
+		const first = h.call('acdm_ask_human', humanAsk)
+		expect(await h.call('acdm_ask_human', { ...humanAsk, question: 'Different action?' })).toMatchObject({ status: 'held', human_approval: false })
 		expect(h.dialogs).toHaveLength(1)
 		resolve(undefined)
 		expect((await first).status).toBe('held')
-		const changed = h.call('acdm_ask_human', { ...ask, consequence: 'Changed consequence' })
+		const changed = h.call('acdm_ask_human', { ...humanAsk, consequence: 'Changed consequence' })
 		expect(h.dialogs).toHaveLength(2)
 		resolve(undefined)
 		expect((await changed).status).toBe('held')
@@ -306,7 +320,7 @@ describe('noninterrupting human-gate and repetition tests', () => {
 		for (const kind of ['human_gate', 'ui_approval']) {
 			const h = harness({ confirm: async () => undefined })
 			await h.command('enable')
-			expect((await h.call('acdm_ask', { ...ask, kind })).status).toBe('held')
+			expect((await h.call('acdm_ask', { ...humanAsk, kind })).status).toBe('held')
 			expect(h.dialogs).toHaveLength(1)
 			expect(h.judges).toHaveLength(0)
 		}
@@ -330,7 +344,7 @@ describe('noninterrupting human-gate and repetition tests', () => {
 				return behavior === 'decline' ? undefined : behavior === 'false' ? false : {}
 			} })
 			await h.command('enable')
-			expect(await h.call('acdm_ask_human', ask)).toMatchObject({ status: 'held', human_approval: false })
+			expect(await h.call('acdm_ask_human', humanAsk)).toMatchObject({ status: 'held', human_approval: false })
 		}
 	})
 	test('cancelled requests hold without disabling routing for later turns', async () => {
