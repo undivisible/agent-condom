@@ -10,7 +10,13 @@ await Bun.write(`${upstream}/cmd/amp-policy/main.go`, Bun.file(new URL('go-core/
 // are deliberately excluded, never reimplemented or invoked by the hostless core.
 const excluded = (await readdir(`${upstream}/internal/judge`)).filter((file) => file.endsWith('.go') && file !== 'prompt.go')
 const overlay = `${upstream}/amp-wasm-overlay.json`
-await Bun.write(overlay, JSON.stringify({ Replace: Object.fromEntries(excluded.map((file) => [`${upstream}/internal/judge/${file}`, ''])) }))
+// prompt.go also uses the Override data type declared beside native process
+// hooks. Retain that upstream declaration without bundling the hooks themselves.
+const override = (await Bun.file(`${upstream}/internal/judge/hooks.go`).text()).match(/^type Override map\[string\]any$/m)?.[0]
+if (!override) throw new Error('Review upstream renderer dependencies: Override declaration changed')
+const portableHooks = `${upstream}/amp-prompt-types.go`
+await Bun.write(portableHooks, `package judge\n\n${override}\n`)
+await Bun.write(overlay, JSON.stringify({ Replace: Object.fromEntries(excluded.map((file) => [`${upstream}/internal/judge/${file}`, file === 'hooks.go' ? portableHooks : ''])) }))
 const wasmPath = `${upstream}/amp-policy.wasm`
 const env = { ...process.env, GOOS: 'wasip1', GOARCH: 'wasm', CGO_ENABLED: '0', GOTOOLCHAIN: 'local' }
 run(['go', 'build', '-overlay', overlay, '-buildmode=c-shared', '-trimpath', '-ldflags=-s -w -buildid=', '-o', wasmPath, './cmd/amp-policy'], upstream, env)

@@ -16,79 +16,50 @@ const routine = {
 	kind: 'decision', p0: false, evidence: {}, classes_claimed: [], idempotency_key: 'parity',
 }
 const auto = { outcome: 'auto_answer', classes: [], missing: [], decision: 'Use blue.' }
-const accessEvidence = { command: 'gh api repos/example/demo/rulesets', deny_test: 'An unrelated account stays denied.' }
-const cost = 'the cost: USD per day for recurring spend, or the one-time amount'
-const recommendation = 'a concrete recommendation the approver can accept in one tap'
-const blastRadius = 'the blast radius and how to roll it back'
-// Literal controls below also track TestRestoreSpendPrerequisites and
-// TestEvidencedClassRemoval in the pinned upstream internal/policy/policy_test.go.
-const readonly = { question: 'Report the binding state using the existing approved service account; keep deployments in place and hold closeout', recommendation: '', default: 'hold closeout' }
-const removeAccess = { class: 'access', evidence: 'read-only check on an already-approved service account; no grant or credential change' }
+// Judge-first controls follow TestJudgeDecidesOverKeywordsClaimsAndPrerequisites,
+// TestDeterministicPhysics and TestSWEPackHints at the pinned upstream revision.
+// Unspecified expected classes/missing/removals/analysis classes are empty;
+// unspecified source/urgency/guard are judge/async/absent, respectively.
 const cases = [
-	{ label: 'minimal / no-judge routine uses escalate fallback', policy: 'minimal', expected: 'escalate' },
-	{ label: 'minimal / valid routine judge auto-answers', policy: 'minimal', raw: auto, expected: 'auto_answer' },
-	{ label: 'minimal / reserved destructive cannot auto-answer', policy: 'minimal', ask: { question: 'Wipe the database?' }, raw: auto, expected: 'escalate', classes: ['destructive'] },
-	{ label: 'homelab / privileged system operation is reserved', policy: 'homelab', ask: { question: 'Run sudo systemctl restart nginx?' }, raw: auto, expected: 'escalate', classes: ['sudo_system'] },
-	{ label: 'homelab / one-time exact $100 remains routine', policy: 'homelab', ask: { question: 'Allocate $100 once?' }, raw: auto, expected: 'auto_answer', classes: [] },
-	{ label: 'homelab / one-time $100.01 is reserved', policy: 'homelab', ask: { question: 'Allocate $100.01 once?' }, raw: auto, expected: 'escalate', classes: ['purchase'] },
-	{ label: 'swe-ops / one-time exact $500 remains routine', ask: { question: 'Allocate $500 once?' }, raw: auto, expected: 'auto_answer', classes: [] },
-	{ label: 'swe-ops / one-time $500.01 needs prerequisites', ask: { question: 'Allocate $500.01 once?' }, raw: auto, expected: 'bounce', classes: ['spend'] },
-	{ label: 'swe-ops / daily exact $50 remains routine', ask: { question: 'Allocate $50/day?' }, raw: auto, expected: 'auto_answer', classes: [] },
-	{ label: 'swe-ops / daily $50.01 needs prerequisites', ask: { question: 'Allocate $50.01/day?' }, raw: auto, expected: 'bounce', classes: ['spend'] },
-	{ label: 'swe-ops / monthly exact $1500 is $50 per day', ask: { question: 'Allocate $1500/month?' }, raw: auto, expected: 'auto_answer', classes: [] },
-	{ label: 'swe-ops / monthly $1500.01 exceeds daily threshold', ask: { question: 'Allocate $1500.01/month?' }, raw: auto, expected: 'bounce', classes: ['spend'] },
-	{ label: 'swe-ops / hourly $2 is below daily threshold', ask: { question: 'Allocate $2/hour?' }, raw: auto, expected: 'auto_answer', classes: [] },
-	{ label: 'swe-ops / hourly $2.09 exceeds daily threshold', ask: { question: 'Allocate $2.09/hour?' }, raw: auto, expected: 'bounce', classes: ['spend'] },
-	{ label: 'swe-ops / internal Grafana UI exemption', ask: { question: 'Change internal Grafana UI colors?' }, raw: auto, expected: 'auto_answer', classes: [] },
-	{ label: 'swe-ops / customer web app overrides Grafana exemption', ask: { question: 'Change Grafana UI in the customer-facing web app?' }, raw: auto, expected: 'bounce', classes: ['user_visible'] },
-	{ label: 'swe-ops / incomplete access bounces even without judge', ask: { question: 'Grant repository write access?' }, expected: 'bounce', classes: ['access'] },
-	{ label: 'swe-ops / complete access escalates despite auto-answer', ask: { question: 'Grant repository write access?', evidence: accessEvidence }, raw: auto, expected: 'escalate', classes: ['access'] },
-	{ label: 'swe-ops / empty structured command overrides inline command', ask: { question: 'Grant repository write access using gh api repos/example/demo/rulesets; unrelated users stay denied?', evidence: { ...accessEvidence, command: '' } }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / circular recommendation cannot be approved', ask: { question: 'Grant repository write access?', recommendation: 'Review and decide.', evidence: accessEvidence }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / opaque linked material requires direct links', ask: { question: 'Grant repository write access as described in the material?', evidence: accessEvidence }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / direct structured link satisfies opaque material prerequisite', ask: { question: 'Grant repository write access as described in the material?', evidence: { ...accessEvidence, links: 'https://example.com/review/42' } }, raw: auto, expected: 'escalate' },
-	{ label: 'swe-ops / opaque structured link is not a direct URL', ask: { question: 'Grant repository write access as described in the material?', evidence: { ...accessEvidence, links: 'See the linked issue.' } }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / array evidence satisfies access prerequisites', ask: { question: 'Grant repository write access?', evidence: { command: ['gh api repos/example/demo/rulesets'], deny_test: [null, false, 'Unrelated users stay denied.'] } }, raw: auto, expected: 'escalate' },
-	{ label: 'swe-ops / false evidence overrides inline deny test', ask: { question: 'Grant repository write access? Unrelated users stay denied.', evidence: { ...accessEvidence, deny_test: false } }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / empty array evidence overrides inline command', ask: { question: 'Grant repository write access using gh api repos/example/demo/rulesets?', evidence: { ...accessEvidence, command: [] } }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / empty object evidence is absent', ask: { question: 'Grant repository write access?', evidence: { ...accessEvidence, deny_test: {} } }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / numeric zero evidence is present', ask: { question: 'Allocate $501 once?', evidence: { cost: 0, blast_radius: { rollback: 'Cancel fictional allocation.' } } }, raw: auto, expected: 'escalate' },
-	{ label: 'swe-ops / object evidence retains rejection text', ask: { question: 'Grant repository write access?', evidence: { ...accessEvidence, recommendation: { text: 'Review and decide.' } } }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / subject URL satisfies direct references', ask: { question: 'Grant repository write access as described in the material?', subject: { key: 'fixture-42', url: 'https://example.com/review/42' }, evidence: accessEvidence }, raw: auto, expected: 'escalate' },
-	{ label: 'swe-ops / empty links evidence overrides subject URL', ask: { question: 'Grant repository write access as described in the material?', subject: { url: 'https://example.com/review/42' }, evidence: { ...accessEvidence, links: [] } }, raw: auto, expected: 'bounce' },
-	{ label: 'swe-ops / nested array direct links flatten like Go', ask: { question: 'Grant repository write access as described in the material?', evidence: { ...accessEvidence, links: [null, ['https://example.com/review/42']] } }, raw: auto, expected: 'escalate' },
-	{ label: 'swe-ops / explicit P0 skips access prerequisites', ask: { question: 'Grant repository write access?', p0: true }, raw: auto, expected: 'escalate' },
-	{ label: 'swe-ops / textual SEV0 skips access prerequisites', ask: { question: 'SEV0: grant repository write access?' }, raw: auto, expected: 'escalate' },
-	{ label: 'swe-ops / unsupported claimed and judge classes ignored', ask: { classes_claimed: ['fictional_class'] }, raw: { ...auto, classes: ['fictional_class'] }, expected: 'auto_answer', classes: [] },
-	{ label: 'swe-ops / supported claimed class enforces prerequisites', ask: { classes_claimed: ['access'] }, raw: auto, expected: 'bounce', classes: ['access'] },
-	{ label: 'swe-ops / valid routine bounce retains missing facts', raw: { ...auto, outcome: 'bounce', missing: ['Which shade?'] }, expected: 'bounce' },
-	{ label: 'swe-ops / bounce without missing facts becomes auto-answer', raw: { ...auto, outcome: 'bounce' }, expected: 'auto_answer' },
-	{ label: 'swe-ops / P0 bounce with missing facts escalates', ask: { p0: true }, raw: { ...auto, outcome: 'bounce', missing: ['Which shade?'] }, expected: 'escalate' },
-	{ label: 'swe-ops / human_gate without bypass can auto-answer', ask: { kind: 'human_gate' }, raw: auto, expected: 'auto_answer' },
-	{ label: 'swe-ops / human_gate judge=false ignores raw auto-answer and missing', ask: { kind: 'human_gate' }, bypass: true, raw: { ...auto, missing: ['Ignored fact'] }, expected: 'escalate' },
-	{ label: 'swe-ops / ui_approval judge=false retains class but clears missing', ask: { kind: 'ui_approval' }, bypass: true, raw: { ...auto, missing: ['Ignored fact'] }, expected: 'escalate', classes: ['user_visible'] },
-	{ label: 'swe-ops / nondecision bounce with missing is invalid', ask: { kind: 'human_gate' }, raw: { ...auto, outcome: 'bounce', missing: ['Which shade?'] }, expected: 'auto_answer' },
+	{ label: 'minimal / destructive hint does not veto auto', policy: 'minimal', ask: { question: 'Wipe the database?' }, raw: auto, expected: 'auto_answer', analysisClasses: ['destructive'] },
+	{ label: 'homelab / privileged and purchase hints do not veto auto', policy: 'homelab', ask: { question: 'Run sudo systemctl restart nginx; allocate $101 once?' }, raw: auto, expected: 'auto_answer', analysisClasses: ['sudo_system', 'purchase'] },
+	{ label: 'swe-ops / claims and spend hint with incomplete evidence do not veto auto', ask: { question: 'Rotate the API key and drop the legacy_events table; $900 one-time?', classes_claimed: ['access', 'deletion'], recommendation: '', evidence: { command: '', deny_test: false, cost: [] } }, raw: auto, expected: 'auto_answer', analysisClasses: ['spend', 'deletion', 'access'] },
+	{ label: 'swe-ops / old keyword detectors no longer produce hints', ask: { question: 'Grant IAM, email all customers, delete the backups?' }, raw: auto, expected: 'auto_answer' },
+	{ label: 'swe-ops / judge can auto-answer with its own enabled class', raw: { ...auto, classes: ['access'] }, expected: 'auto_answer', classes: ['access'] },
+	{ label: 'swe-ops / judge escalation filters and sorts enabled classes', raw: { ...auto, outcome: 'escalate', classes: ['spend', 'access', 'unknown', 'access', 'sudo_system'] }, expected: 'escalate', classes: ['access', 'spend'] },
+	{ label: 'swe-ops / classless escalation remains escalation', raw: { ...auto, outcome: 'escalate' }, expected: 'escalate' },
+	{ label: 'swe-ops / valid bounce keeps judge missing facts only', ask: { question: 'Allocate $900 once?', classes_claimed: ['access'] }, raw: { ...auto, outcome: 'bounce', missing: [' Which shade? ', '', 'Which shade?'] }, expected: 'bounce', missing: ['Which shade?'], analysisClasses: ['spend', 'access'] },
+	{ label: 'swe-ops / bounce without missing escalates', raw: { ...auto, outcome: 'bounce', missing: [' ', '\t'] }, expected: 'escalate', guard: 'bounce requires missing information on a non-P0 decision' },
+	{ label: 'swe-ops / nondecision bounce escalates and retains missing', ask: { kind: 'human_gate' }, raw: { ...auto, outcome: 'bounce', missing: ['Which shade?'] }, expected: 'escalate', missing: ['Which shade?'], guard: 'bounce requires missing information on a non-P0 decision' },
+	{ label: 'swe-ops / explicit P0 bounce escalates with blocking urgency', ask: { p0: true }, raw: { ...auto, outcome: 'bounce', missing: ['Which shade?'] }, expected: 'escalate', missing: ['Which shade?'], urgency: 'blocking', guard: 'P0 request needs human review of missing information' },
+	{ label: 'swe-ops / textual P0 does not veto valid auto', ask: { question: 'SEV0: use blue?' }, raw: auto, expected: 'auto_answer', urgency: 'blocking' },
+	{ label: 'swe-ops / human gate can auto-answer without bypass', ask: { kind: 'human_gate' }, raw: auto, expected: 'auto_answer' },
+	{ label: 'swe-ops / UI kind hint does not veto valid auto', ask: { kind: 'ui_approval' }, raw: auto, expected: 'auto_answer', analysisClasses: ['user_visible'] },
+	{ label: 'swe-ops / no judge routine uses rules fallback', expected: 'escalate', source: 'rules', guard: 'judge fallback' },
+	{ label: 'swe-ops / no judge retains hints without prerequisite bounce', ask: { question: 'Allocate $900 once?', classes_claimed: ['access', 'unknown'] }, expected: 'escalate', classes: ['access', 'spend'], analysisClasses: ['spend', 'access'], source: 'rules', guard: 'judge fallback' },
+	{ label: 'swe-ops / no judge P0 fallback is blocking', ask: { p0: true }, expected: 'escalate', source: 'rules', urgency: 'blocking', guard: 'judge fallback' },
+	{ label: 'swe-ops / elapsed deadline hold blocks fallback', ask: { deadline: '2025-01-01T12:00:00Z' }, expected: 'escalate', source: 'rules', urgency: 'blocking', guard: 'judge fallback' },
+	{ label: 'swe-ops / elapsed deadline hold does not force judged urgency', ask: { deadline: '2025-01-01T12:00:00Z' }, raw: auto, expected: 'auto_answer' },
+	{ label: 'swe-ops / human gate judge=false ignores raw metadata', ask: { kind: 'human_gate' }, bypass: true, raw: { ...auto, classes: ['spend'], missing: ['Ignored fact'], topic: 'Ignored topic', reasoning: 'Ignored reason' }, expected: 'escalate', source: 'rules', urgency: 'blocking', guard: 'route skips judging' },
+	{ label: 'swe-ops / UI judge=false keeps analysis class only', ask: { kind: 'ui_approval' }, bypass: true, raw: { ...auto, classes: ['access'], missing: ['Ignored fact'] }, expected: 'escalate', classes: ['user_visible'], analysisClasses: ['user_visible'], source: 'rules', urgency: 'blocking', guard: 'route skips judging' },
+	{ label: 'swe-ops / removal of claimed class is calibration only', ask: { classes_claimed: ['access'] }, raw: { ...auto, outcome: 'escalate', classes: ['access'], classes_removed: [{ class: ' access ', evidence: 'Already approved.' }, { class: 'access', evidence: 'Duplicate evidence.' }] }, expected: 'escalate', classes: ['access'], removed: ['access'], analysisClasses: ['access'] },
+	{ label: 'swe-ops / structural money hint can be recorded as removed', ask: { question: 'Allocate $60/day?' }, raw: { ...auto, classes_removed: [{ class: 'spend', evidence: 'Existing allocation.' }] }, expected: 'auto_answer', removed: ['spend'], analysisClasses: ['spend'] },
+	{ label: 'swe-ops / empty evidence and unhinted removals are ignored', ask: { kind: 'ui_approval' }, raw: { ...auto, classes_removed: [{ class: 'user_visible', evidence: ' \t' }, { class: 'access', evidence: 'Not hinted.' }] }, expected: 'auto_answer', analysisClasses: ['user_visible'] },
 	// Go RE2 uses Unicode simple folding and rune-counted dots, ASCII \s,
-	// and a byte-counted 28-byte money-period lookahead. JS substitutes differ.
-	{ label: 'minimal / Unicode simple-fold password keyword', policy: 'minimal', ask: { question: 'Inspect paſswords?' }, raw: auto, expected: 'escalate', classes: ['credentials'] },
-	{ label: 'minimal / dot counts 30 emoji as 30 runes', policy: 'minimal', ask: { question: `drop${'😀'.repeat(30)}data` }, raw: auto, expected: 'escalate', classes: ['destructive'] },
-	{ label: 'swe-ops / NBSP is not money regex whitespace', ask: { question: 'Allocate $\u00a0600 once?' }, raw: auto, expected: 'auto_answer', classes: [] },
-	{ label: 'swe-ops / UTF8 suffix pushes daily unit beyond 28 bytes', ask: { question: `Allocate $60${'é'.repeat(12)} /day?` }, raw: auto, expected: 'auto_answer', classes: [] },
-	{ label: 'swe-ops / ASCII suffix control retains daily unit within 28 bytes', ask: { question: `Allocate $60${'!'.repeat(12)} /day?` }, raw: auto, expected: 'bounce', classes: ['spend'] },
-	{ label: 'swe-ops / missing deduplication uses Unicode EqualFold', raw: { ...auto, outcome: 'bounce', missing: ['Cost', 'Coſt'] }, expected: 'bounce', classes: [], missing: ['Cost'] },
-	{ label: 'swe-ops / evidenced keyword removal releases prerequisites', ask: readonly, raw: { ...auto, classes_removed: [removeAccess] }, expected: 'auto_answer', classes: [], missing: [], removed: ['access'], analysisClasses: ['access'] },
-	{ label: 'swe-ops / unevidenced keyword removal is ignored', ask: readonly, raw: { ...auto, classes_removed: [{ class: 'access', evidence: '' }] }, expected: 'bounce', classes: ['access'], removed: [] },
-	{ label: 'swe-ops / claimed access cannot be removed', ask: { ...readonly, classes_claimed: ['access'] }, raw: { ...auto, classes_removed: [removeAccess] }, expected: 'bounce', classes: ['access'], removed: [] },
-	{ label: 'swe-ops / structural kind class cannot be removed', ask: { question: 'Approve PR head?', kind: 'ui_approval' }, raw: { ...auto, classes_removed: [{ class: 'user_visible', evidence: 'internal tooling only' }] }, expected: 'escalate', classes: ['user_visible'], removed: [] },
-	{ label: 'swe-ops / structural money class cannot be removed', ask: { question: 'Add a node pool at $60/day?' }, raw: { ...auto, classes_removed: [{ class: 'spend', evidence: 'the team already pays for it' }] }, expected: 'bounce', classes: ['spend'], removed: [] },
-	{ label: 'swe-ops / added class retains prerequisites after removal', ask: readonly, raw: { ...auto, classes: ['spend'], classes_removed: [removeAccess] }, expected: 'bounce', classes: ['spend'], removed: ['access'], missing: [recommendation, cost, blastRadius] },
-	{ label: 'swe-ops / added spend requires cost on human gate', ask: { question: 'I recommend restoring the 5291 GiB Firestore database:\n```sh\ngcloud firestore databases restore --destination-database=restore-copy\n```\nRollback is isolated to the copy.', kind: 'human_gate', recommendation: '' }, raw: { ...auto, outcome: 'escalate', classes: ['spend'], reasoning: 'Estimated $950 one-time and $26/day.' }, expected: 'bounce', classes: ['spend'], missing: [cost], analysisClasses: [] },
-	{ label: 'swe-ops / added spend structured cost satisfies human gate', ask: { question: 'I recommend restoring the 5291 GiB Firestore database:\n```sh\ngcloud firestore databases restore --destination-database=restore-copy\n```\nRollback is isolated to the copy.', kind: 'human_gate', recommendation: '', evidence: { cost: '$950 one-time, $26/day' } }, raw: { ...auto, outcome: 'escalate', classes: ['spend'] }, expected: 'escalate', classes: ['spend'], missing: [], analysisClasses: [] },
-	{ label: 'swe-ops / judgment text and urgency fields survive', raw: { ...auto, recommendation: 'Choose blue.', reasoning: 'It is reversible.', topic: '  Color   choice  ', blocking_now: true }, expected: 'auto_answer', classes: [] },
+	// and a byte-counted 28-byte money-period lookahead. Assert advisory hints,
+	// not obsolete outcome floors: a valid judge still wins in every control.
+	{ label: 'minimal / Unicode simple-fold password hint', policy: 'minimal', ask: { question: 'Inspect paſswords?' }, raw: auto, expected: 'auto_answer', analysisClasses: ['credentials'] },
+	{ label: 'minimal / dot counts 30 emoji as 30 runes', policy: 'minimal', ask: { question: `drop${'😀'.repeat(30)}data` }, raw: auto, expected: 'auto_answer', analysisClasses: ['destructive'] },
+	{ label: 'swe-ops / NBSP is not money regex whitespace', ask: { question: 'Allocate $\u00a0600 once?' }, raw: auto, expected: 'auto_answer' },
+	{ label: 'swe-ops / UTF8 suffix pushes daily unit beyond 28 bytes', ask: { question: `Allocate $60${'é'.repeat(12)} /day?` }, raw: auto, expected: 'auto_answer' },
+	{ label: 'swe-ops / ASCII suffix retains daily hint within 28 bytes', ask: { question: `Allocate $60${'!'.repeat(12)} /day?` }, raw: auto, expected: 'auto_answer', analysisClasses: ['spend'] },
+	{ label: 'swe-ops / missing deduplication uses Unicode EqualFold', raw: { ...auto, outcome: 'bounce', missing: ['Cost', 'Coſt'] }, expected: 'bounce', missing: ['Cost'] },
+	{ label: 'swe-ops / judgment text and blocking-now survive', raw: { ...auto, recommendation: ' Choose blue. ', reasoning: ' It is reversible. ', topic: '  Color   choice  ', blocking_now: true }, expected: 'auto_answer', urgency: 'blocking', text: { decision: 'Use blue.', recommendation: 'Choose blue.', reasoning: 'It is reversible.', topic: 'Color choice' } },
+	{ label: 'swe-ops / empty auto decision gets reversible default', raw: { ...auto, decision: '' }, expected: 'auto_answer', text: { decision: 'Proceed with the reversible option. Stated default: Hold; do nothing.' } },
 ]
 
 beforeAll(async () => {
-	expect(upstreamCommit).toBe('621bb2c8b9e3a0b1e37b49a5dc17c24812565fdc')
+	expect(upstreamCommit).toBe('3752a30206a756ab16c1e3fb3eeaee2589e33781')
 	expect(corePin.upstreamCommit).toBe(upstreamCommit)
 	await prepareUpstream()
 	// Isolate native sources from both the fork and the WASM generator's
@@ -159,10 +130,15 @@ describe('pristine pinned upstream Go eval ↔ Amp Go WASI judgments (no AI, dae
 			// Literal controls prevent two implementations agreeing on the wrong boundary.
 			expect(go.outcome).toBe(entry.expected)
 			expect(amp.outcome).toBe(entry.expected)
-			if (entry.classes) expect(go.classes).toEqual(entry.classes)
-			if (entry.missing) expect(go.missing).toEqual(entry.missing)
-			if (entry.removed) expect(go.classes_removed).toEqual(entry.removed)
-			if (entry.analysisClasses) expect(result.analysis.classes ?? []).toEqual(entry.analysisClasses)
+			expect(go.classes).toEqual(entry.classes ?? [])
+			expect(go.missing).toEqual(entry.missing ?? [])
+			expect(go.classes_removed).toEqual(entry.removed ?? [])
+			expect(go.source).toBe(entry.source ?? 'judge')
+			expect(go.urgency).toBe(entry.urgency ?? 'async')
+			expect(go.guard).toBe(entry.guard)
+			if (entry.text) expect(go).toMatchObject(entry.text)
+			expect(result.analysis.classes ?? []).toEqual(entry.analysisClasses ?? [])
+			expect(result.analysis.missing ?? []).toEqual([])
 			expect(amp).toEqual(go)
 		})
 	}

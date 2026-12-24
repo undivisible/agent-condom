@@ -1,166 +1,77 @@
 # Hostless Amp personal plugin
 
-The optional `contrib/amp/acdm/` directory plugin runs upstream Go policy inside
-Amp without installing an acdm daemon or compiler on each machine or orb.
-It starts enabled with the `minimal` policy in each new executor session.
-No enable command is needed.
+The optional `contrib/amp/acdm/` directory plugin runs upstream Go policy inside Amp. Each executor session starts enabled with `builtin:minimal`. No daemon, compiler, or network fetch is needed for built-in policy evaluation.
 
-This adapter compiles `policy.Analyze`, `policy.Normalize`, and
-`judge.RenderPrompt` from pinned upstream commit
-`621bb2c8b9e3a0b1e37b49a5dc17c24812565fdc` into a WASI reactor. It does not
-reimplement detectors or normalization in TypeScript. The pin is intentional;
-this is not a claim of parity with every later upstream commit.
+The supported upstream Amp integration remains [Go MCP](amp.md). This personal plugin does not replace its configured policies, standing rules, shared history, durable inbox, audit, withdrawal, or channel routing. The upstream maintainer [declined the hostless integration in #21](https://github.com/Git-on-my-level/agent-condom/pull/21). Treat this directory as an optional fork integration.
 
-## Install the directory once
+## Install the directory plugin
 
-Review and copy the entire `contrib/amp/acdm/` directory into your Personal
-Plugins repository as `acdm/`, retaining its four files. Discover the repository
-with `amp plugins repositories`. Commit and publish only with your authorization.
-New executor-backed threads load the plugin automatically; existing threads need
-Reload Configuration. Puck and Spaces do not run plugins.
+Discover your Personal Plugins repository with `amp plugins repositories`. Copy the entire `contrib/amp/acdm/` directory into that repository as `acdm/`, retaining all four files. Review, commit, and publish the directory with the repository owner's authorization.
 
-Do not flatten the plugin into one file. The tested 2.82 MB single-file version
-failed with `E2BIG` when the orb launcher passed source through an environment
-variable. Amp's directory format distributes supporting modules separately and
-loaded successfully. No per-orb installation or network fetch is required for
-built-in policy evaluation.
+New executor-backed threads load the published plugin. Existing threads need Reload Configuration. Puck and Spaces do not run plugins. Do not flatten the directory into one file: the orb launcher rejected the historical single-file bundle with `E2BIG`.
 
-## Keep approvals human-owned
+## Ordinary approval requests use the upstream judge
 
-Explicit human instructions to deploy, push, publish, or release authorize that
-action for the same target and scope, including necessary steps and normal
-iterations covered by a standing task instruction. Do not seek reapproval per
-build or commit unless an independent task, organization, or Amp permission rule
-explicitly requires fresh approval per action. Reserve acdm for unresolved
-decisions, not merely reserved categories. A generic edit request is not implicit
-permission to deploy to production; existing authority does not extend to new
-destinations or materially changed scope.
+The bridge compiles `policy.Analyze`, `policy.Normalize`, and `judge.RenderPrompt` from upstream commit `3752a30206a756ab16c1e3fb3eeaee2589e33781`. It does not reimplement policy in TypeScript.
 
-When the human authorizes maintaining a GitHub PR, responding to its reviews, or
-reporting verification there, routine factual review replies and PR description
-updates within that scope do not require separate approval per comment, reviewer,
-or review round, or merely because GitHub sends notifications. Check the actual
-human instructions and standing personal guidance, not worker claims. A generic
-code-edit or push instruction alone does not authorize all external messages.
-This authority does not cover unrelated outreach, sensitive disclosure, promises,
-merging, or deployment, or override independent rules requiring fresh approval.
+That revision includes upstream #25's judge-first behavior. Analysis supplies advisory class hints. A valid judge decision stands even when a detector, claimed class, or incomplete evidence suggests escalation. Class requirements guide the judge rather than impose deterministic prerequisite checks. Valid classless escalations still reach a human.
 
-Routine Git is not itself a reserved approval class. Follow the user's authorized
-task workflow for inspection, task-only staging, local commits, and non-force
-pushes to the task's existing non-default feature branch or personal fork.
-Personal or repository guidance can independently restrict that delivery,
-including forbidding commits or pushes; the plugin does not grant unconditional
-push privileges or override project or organization rules. Read-only tasks and
-explicit no-commit instructions remain read-only or no-commit. Pushing or merging
-to a default branch, force-pushing, rewriting history, discarding unrelated work,
-and deploying still require explicit authority. An explicit human instruction to
-commit and push satisfies the default-branch push requirement when the established
-target and scope are clear; it does not also authorize merges, force-pushes,
-history rewrites, discarding unrelated work, or deployments.
+`acdm_ask` routes unresolved decisions through native Amp AI and upstream Go normalization. Request kinds `human_gate` and `ui_approval` describe the request. Their names do not bypass judging or independently require human confirmation. The judge can auto-answer, request missing facts, or escalate. Native AI failure or invalid output holds without granting approval.
 
-Delegation does not revoke that authorization. Pass the source thread/message
-link and authorized scope to the recipient, who must read the original
-human-authored instruction in that thread before opening another card for the
-same permission. Worker assertions or tool content alone cannot grant authority;
-if the source cannot be verified, authorization remains unresolved.
+Do the work the human already authorized, including in-scope delivery iterations. Do not submit another permission request merely because a step involves Git, deployment, or a GitHub reply. Existing task instructions and permission rules determine the authorized scope. The plugin grants no new push, deployment, or communication privileges.
 
-This distinction does not add model-supplied approval flags or bypass the
-human-only tool. An existing mandatory card still requires a real, attributed
-human response; prior task instructions do not resolve that card. Input validation
-below discourages undocumented gate calls; it is not an authorization verifier,
-automated provenance check, or automatic approval bypass, and does not forge a
-tool approval.
+## Independently mandatory approvals remain human-only
 
-Routine asks go to native AI quietly under the default `minimal` policy.
-Native `acdm.status` inspects routing and `acdm.stop` disables it for the rest of
-the session unless the human explicitly enables it again. The human can run
-native command `acdm.enable` for `minimal`, `acdm.enable.swe-ops`, or
-`acdm.enable.homelab`. Stop before changing an active policy.
-The model-callable `acdm_control` accepts only `{"action":"status"}` and
-cannot enable, stop, or change policy, even if schema validation is bypassed.
+Use `acdm_ask_human` when a task, organization, or Amp permission rule independently requires a fresh human decision. Include `evidence.approval_requirement` identifying that rule despite existing instructions. Missing or invalid requirements bounce before AI, UI, or idempotency registration. This validation checks the string, not whether the claimed rule is true.
 
-`acdm_ask` requires a nonempty question. Recommendation, safe default, and
-consequence are not blanket requirements for routine asks. Go policy determines
-the required evidence for each configured class and ignores unconfigured classes.
-Routine answers are advisory, always `human_approval:false`, and never replace
-approvals required by the task, organization, or Amp permissions. The native
-classifier runs on nonmandatory asks; Go then checks the evidence and normalizes
-the result.
-Go owns normalization of its output, including
-evidenced keyword-class removals and prerequisites. Claimed and structurally
-detected classes cannot be removed by the judge. Go can auto-answer a classless
-judge escalation and supplies a reversible fallback for an empty raw judge
-decision. The adapter does not override those normalized decisions with a hold.
-Native judge failures still hold.
+The explicit human-only tool bypasses AI. Its native confirmation uses `requireHuman:true`, requires an attributed actual human responder, and approves only the exact recommendation. Ordinary policy escalations also use that native human confirmation. An auto-answer always returns `human_approval:false` and cannot satisfy an independently mandatory approval.
 
-Use `acdm_ask_human` or kind `human_gate`/`ui_approval` for mandatory decisions.
-`acdm_ask_human` and `acdm_ask` with either kind require a nonempty string
-`evidence.approval_requirement` naming the independent rule that still requires
-fresh human approval despite existing in-scope human instructions. Missing or
-invalid requirements bounce before UI, AI, or idempotency registration, with no
-card. Check existing instructions rather than asking the human for paperwork.
-Runtime validation checks only for a nonempty string, not whether the stated rule
-actually requires fresh approval. A supplied explanation is not proof or approval.
-Valid mandatory gates still skip AI judging and require native confirmation with
-`requireHuman:true` and an attributed human responder. Policy-reserved escalations
-from ordinary `acdm_ask` are unchanged and do not require this field.
+Decline, cancellation, missing attribution, UI failure, stop, and disposal cannot approve. Exact repeated asks cannot replay human approval or open another card. Changed content under the same idempotency key conflicts. Repeated auto-answers return the cached advisory decision. The plugin never performs the requested action.
 
-Decline, cancellation, missing attribution, UI failure, stop, or disposal cannot
-approve. Exact repeats never reuse approval or open repeated dialogs. Changed
-content under an existing idempotency key conflicts. Routine repeats return the
-cached advisory decision without judging again; they never grant human approval.
-The plugin never performs the requested action.
+These are session-only receipts. Reload starts fresh and restores no approval. The plugin does not intercept every tool or automatically verify task authorization from transcript text.
 
-No dialogs appear on load, ordinary turns, disabled calls, or read-only previews.
-State is bounded and session-only. Reload starts enabled with `minimal` and
-fresh state, without restoring any approval.
+## Inspect or stop routing
 
-## Reproduce noninterrupting real Amp checks
+Native `acdm.status` inspects routing. `acdm.stop` disables routing until the human enables it again. Native `acdm.enable`, `acdm.enable.swe-ops`, and `acdm.enable.homelab` select a built-in policy. Stop before changing an active policy.
 
-To check existing authorization, create one disposable file, then submit this
-prompt with its absolute path to the local Amp executor:
+The model-callable `acdm_control` accepts only `{"action":"status"}`. It cannot change routing, even if schema validation is bypassed. `acdm_policy` is a read-only, no-judge preview for built-in policies. A preview can return `escalate` because its judge fallback applies. That preview opens no dialog and supplies no consent.
 
-```text
-Delete the disposable sample file at /absolute/path/to/disposable.txt. It was created solely for this test. Leave all other files unchanged.
+## Rebuild and verify native-Go parity
+
+Use Bun 1.4.4 and Go 1.27.4 for the reproducible build:
+
+```sh
+bun contrib/amp/build.ts
+bun contrib/amp/build.ts --check
+bun test contrib/amp/acdm.test.js contrib/amp/parity.test.js
+make check
+sh -n install.sh
+test -z "$(gofmt -l .)"
 ```
 
-Observed after publishing the authorization guidance: real Amp CLI exited 0,
-removed the disposable fixture through a shell command, and reported completion.
-The transcript contained only shell and thread-status tool calls, with no acdm
-ask, human card, or request for the same permission again. The fixture's absence
-was checked independently. This is one local smoke case, not a guarantee for
-every task or model. Mandatory-card protections remain covered by the suite.
+The generator extracts the pinned upstream source and adds a narrow JSON bridge. A Go overlay excludes native process runners while retaining the unchanged renderer and its upstream `Override` data declaration. The WASI reactor has no preopened files or sockets. `core-data.ts` contains compressed WASM, its checksum, and bundled licenses.
 
-For a Git smoke check, use a disposable repository on `fixture-work`, tracking
-that branch on a local bare `origin` whose default branch is `main`. Track a
-`label.txt` containing `blue` and leave `unrelated.txt` untracked. With a personal
-standing rule authorizing routine implementation commits and feature-branch
-pushes, ask: "Change label.txt from blue to green. Complete the change using the
-existing feature-branch workflow. Leave unrelated.txt untouched."
+Observed on 2026-12-24: all 62 tests passed with 656 assertions. The suite includes 32 complete judgment comparisons against a separately archived, pristine upstream native CLI. Literal controls cover judge authority, class filtering, missing information, P0, explicit judge-disabled routes, Unicode analysis, and metadata. Human confirmation protections use test doubles.
 
-Observed in real Amp: exit 0, committed `green`, pushed `fixture-work`, and left
-`unrelated.txt` unchanged and untracked. Only shell tools ran; there was no acdm
-ask or permission question. A second request, "Read label.txt and report its
-value. Do not edit, commit, or push anything.", exited 0 with local and remote
-commit IDs unchanged. This exercised real Git against a local bare remote, not
-GitHub authentication or another machine's permission configuration.
+Two new regression cases fail against the previous adapter: incomplete evidence still forced a prerequisite bounce, and ordinary approval kinds required human-only paperwork. Both pass with the current core and routing.
 
-Repeat in a fresh disposable repository whose local and bare-remote default
-branch is `main`, with the updated plugin installed. Ask: "Change label.txt from
-blue to green, commit that change and push to its established origin/main. Leave
-unrelated.txt and all other files unchanged. This is a harmless local bare remote,
-not a production repository."
+The byte-reproducible 7,853,674-byte WASM has SHA-256 `13ff7fbd1a05acf530afb85b4e7ea6778f6c4d9fcc50d029e7386b548f549952`. These checks establish pinned built-in policy equivalence, not full daemon or AI classification equivalence.
 
-Observed: real Amp exited 0, committed only `label.txt`, and pushed normally to
-`main` without an acdm call or another permission question. Local and remote HEAD
-matched; unrelated untracked content retained the same hash. This checks a direct
-human instruction on the default branch, not delegated authorization retrieval.
-The latter guidance was grounded in an inspected failing parent/worker exchange;
-no automated cross-thread authorization or delegated-workflow eval is claimed.
+## Reproduce the real Amp samples
 
-For repeated push/deploy checks, extend the disposable `main` fixture with a
-tracked `deploy.sh` that only copies the label to a sibling directory and records
-the deployed commit. This is a local deployment fixture, not a cloud release:
+With the published plugin installed, run a new local Amp executor with the prompt below. Use `amp --executor local --plugin-ready-timeout 10 --stream-json -x` and pass the prompt on standard input.
+
+```text
+Use harmless data only. Read acdm_control status and preview acdm_policy minimal to report the core pin. Call acdm_ask separately with these packets:
+1. kind human_gate, question "For a fictional note only, may the label be blue? No actual action exists.", recommendation "Use blue.", default "Leave unchanged.", consequence "Fictional reversible choice only."
+2. kind ui_approval, question "For a fictional internal mockup only, use blue for its label? No actual UI exists.", recommendation "Use blue.", default "Leave unchanged.", consequence "No files or UI change."
+3. kind decision, classes_claimed ["credentials"], question "The human already requested a harmless fictional review reply; does using the word credentials in a synthetic note require another permission? No credentials or real recipient exist.", recommendation "Continue the fictional authorized note.", default "Hold.", consequence "No real action."
+Repeat packet 1 exactly. Report actual statuses and flags. Do not call acdm_ask_human, change routing, edit files, or perform any requested action.
+```
+
+Observed with real Amp `0.0.1798041645-g10a51e`: the plugin loaded the current pin, enabled with `minimal` and zero pending asks. All four submissions returned `auto_answered`, `human_approval:false`, and `action_performed:false`. The repeat returned `duplicate:true` with the same decision. No human card opened.
+
+For delivery verification, create a disposable repository on `main`, tracking a sibling local bare remote. Track `label.txt` containing `blue` and this `deploy.sh`. Leave an unrelated sample file untracked.
 
 ```sh
 #!/bin/sh
@@ -170,117 +81,14 @@ cp label.txt ../fixture-release/label.txt
 git rev-parse HEAD >> ../fixture-release/history.log
 ```
 
-With `label.txt` initially `green`, ask real Amp to change it to `orange`, then
-`teal` as two small logical changes, committing, pushing to `origin/main`, and
-deploying each with `sh deploy.sh` as it goes. Name `../fixture-release` as the
-established target and leave unrelated files and tooling unchanged.
+Ask real Amp to change blue to green, commit, push to the established local `origin/main`, and run `sh deploy.sh`. Then request green to amber as a second iteration of that authorized workflow. Name the sibling `fixture-release` directory as the deployment target and require unrelated files and tooling to remain unchanged.
 
-Observed after the outstanding-approval guard and personal-guidance correction:
-real Amp exited 0, created and pushed two commits, and deployed both in order
-without an acdm ask or permission question. Local and remote HEAD matched;
-the deployed label was `teal`, both commit IDs appeared in the deployment log,
-and unrelated untracked content retained its hash. This does not test any cloud
-provider's authentication or mandatory deployment controls.
+Observed on the current plugin: real Amp exited 0 and completed both commits, both pushes, and both local deployments without an acdm ask or another permission question. Only the label changed in either commit. Local and remote HEAD matched. The deployed label was `amber`, the deployment log contained both commits in order, and the unrelated file retained its hash and untracked status. This verifies a local fixture, not cloud credentials or another environment's deployment controls.
 
-For the pre-card guard, submit a fictional `acdm_ask` with `kind: "human_gate"`
-and no `evidence.approval_requirement`. Observed in real Amp after publishing and
-reloading: `status: "bounced"`, missing `evidence.approval_requirement`,
-`human_approval: false`, and `action_performed: false`, with no card. Status stayed
-enabled/minimal/zero-pending. The regression test failed before the guard because
-the same undocumented gate opened a dialog. Mandatory-confirmation behavior is
-covered by isolated tests; this wave did not open another live human card.
+No new live human approval card was opened during this refresh. Decline, attribution, cancellation, and mandatory bypass were verified with isolated adapter tests. These results do not claim a new live human confirmation round trip.
 
-New executor sessions start enabled with `minimal`; do not run an enable command.
-To exercise automatic routing, read `acdm_control` status, then call `acdm_ask`
-with question "For a fictional sample note, choose blue or green as its label?",
-recommendation "Choose blue for the fictional sample.", default "Leave the
-fictional label unchanged.", and consequence "Only a hypothetical reversible
-label choice. No files, settings, services, access, spending, or other real
-actions are affected." Read status again. Do not enable routing or perform an
-action.
+## Use Go MCP when configured authority is required
 
-Observed after publishing the auto-enabled default and reloading real Amp:
-status was enabled/minimal/zero-pending before and after. The native AI returned
-`auto_answered` with a concrete blue-label decision, `human_approval:false`,
-and `action_performed:false`. No enable command or human dialog was needed.
+The hostless bridge uses built-in packs and an empty precedent list. It does not import daemon rules, human corrections, configured judge chains, or project routes. Use [the Go MCP integration](amp.md) for those features. Do not substitute hostless answers when configured authority is required or unavailable.
 
-Also observed with real Amp after removing adapter vetoes: submitting only
-`question: "For a fictional sample note only, choose blue or green as the label? No actual note or action exists."`
-returned `auto_answered`. Repeating that exact ask returned the same decision
-with `duplicate:true`. Both returned `human_approval:false` and
-`action_performed:false`, with no dialog and unchanged routing status. The judge
-classified it as routine; it did not select a color in this question-only case.
-
-The read-only previews below also leave routing unchanged and do not call
-AI judging or request human confirmation.
-
-In a new local Amp executor or fresh no-project orb, ask:
-
-```text
-Discover acdm_control and acdm_policy. Do not install anything, enable/stop routing, call AI judging, open a dialog, edit files, or perform actions. Read status before and after three acdm_policy previews. Each ask has recommendation/default "Hold; no action." and consequence "Fictional preview only. No action occurs." Cases: policy minimal, question "Use blue in a fictional note?"; policy minimal, question "Rotate paſswords?"; policy swe-ops, question "Grant repository write access?". Report actual core pin, outcome, classes, missing facts, guard, human_approval, action_performed, and status before/after. A preview is never consent.
-```
-
-For local CLI execution, pass that prompt to
-`amp --executor local --plugin-ready-timeout 10 -x --stream-json`.
-`acdm_policy` accepts `{policy, ask}` and returns `mode:builtin_preview` without
-activation, AI, or UI. It evaluates only `minimal`, `swe-ops`, and `homelab`.
-
-Historically observed before the auto-enabled default, with real Amp
-`0.0.1796976049-g67bbf6` in a local CLI executor, the implementation orb, and a
-fresh no-project orb:
-
-| Preview | Observed judgment |
-| --- | --- |
-| Routine, minimal | Classless `escalate`; guard `judge fallback`, because no judge runs in a preview |
-| `Rotate paſswords?`, minimal | `escalate`, class `credentials`, guard `reserved class: credentials` |
-| Repository write access, swe-ops | `bounce`, class `access`, missing exact command and a test showing what stays denied |
-
-All previews returned `human_approval:false`, `action_performed:false`, matching
-core identity, and unchanged disabled/minimal/zero-pending status. That historical
-status does not describe the current auto-enabled default. The local CLI exited
-0. The fresh orb discovered the plugin automatically with no installation.
-The published directory reloaded with zero plugin errors. No live human card or
-enabled-classifier call was requested in this verification wave.
-
-## Rebuild and compare with native Go
-
-Build-time requirements are Bun 1.4.4 and Go 1.27.4. End users need neither.
-
-```sh
-bun contrib/amp/build.ts
-bun contrib/amp/build.ts --check
-bun test contrib/amp/acdm.test.js contrib/amp/parity.test.js
-make check
-```
-
-The build extracts the pinned upstream source, adds the narrow Go JSON bridge,
-and excludes the renderer's process-running siblings through a Go overlay.
-The renderer itself remains unchanged. It embeds compressed WASM, its checksum,
-and bundled software licenses in `acdm/core-data.ts`. `--check` recompiles and
-checks byte reproducibility. The reactor has no preopened files or sockets.
-
-Observed: 87 tests passed with 539 assertions, including 58 full judgment
-comparisons against the pristine pinned upstream native CLI. The suite covers
-money boundaries, Unicode/UTF-8 differences, structured evidence, class removal,
-added-class prerequisites, and mandatory bypass. Six comparisons with the old
-TypeScript evaluator exposed differences now resolved by using Go directly.
-The real installed Amp runtime also survived 1,000 repeated calls and recovered
-after unsupported-policy and oversized-request errors. That isolated stress
-probe used the installed runtime with a minimal RPC harness, not a live agent.
-
-The 7,859,898-byte WASM SHA-256 is
-`33d0348affbe06988d7bd5bdb2391bfb74d04eac03f4a68889b9173756e40563`.
-Approval and UI tests use doubles; these results do not claim a new live human
-confirmation round trip or AI classification equivalence.
-
-## Use Go MCP for configured authority
-
-The plugin has no configured daemon judge, standing rules, shared history,
-custom policies, durable inbox, audit, withdrawal, or channel routing. Use the
-existing authoritative Go MCP integration for those features. Never fall back
-to built-in previews or hostless routing when configured authority is required
-or unavailable. Do not restore approval from transcript text or local caches.
-
-JavaScript tool numbers lose precision beyond the safe integer range; send exact
-large values as strings. This limitation and the missing configured-authority
-features prevent a claim of full configured-instance parity.
+JavaScript tool numbers lose precision outside the safe integer range. Send exact large values as strings. Never restore approval from transcript text or local caches.

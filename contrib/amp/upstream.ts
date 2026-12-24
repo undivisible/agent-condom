@@ -2,7 +2,7 @@
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-export const upstreamCommit = '621bb2c8b9e3a0b1e37b49a5dc17c24812565fdc'
+export const upstreamCommit = '3752a30206a756ab16c1e3fb3eeaee2589e33781'
 export const goVersion = 'go1.27.4'
 export const root = new URL('../../', import.meta.url).pathname
 export const upstreamDirectory = resolve(root, '../.amp/in/orb-backup', `acdm-upstream-${upstreamCommit}`)
