@@ -36,6 +36,15 @@ decisions, not merely reserved categories. A generic edit request is not implici
 permission to deploy to production; existing authority does not extend to new
 destinations or materially changed scope.
 
+When the human authorizes maintaining a GitHub PR, responding to its reviews, or
+reporting verification there, routine factual review replies and PR description
+updates within that scope do not require separate approval per comment, reviewer,
+or review round, or merely because GitHub sends notifications. Check the actual
+human instructions and standing personal guidance, not worker claims. A generic
+code-edit or push instruction alone does not authorize all external messages.
+This authority does not cover unrelated outreach, sensitive disclosure, promises,
+merging, or deployment, or override independent rules requiring fresh approval.
+
 Routine Git is not itself a reserved approval class. Follow the user's authorized
 task workflow for inspection, task-only staging, local commits, and non-force
 pushes to the task's existing non-default feature branch or personal fork.
@@ -90,10 +99,11 @@ Use `acdm_ask_human` or kind `human_gate`/`ui_approval` for mandatory decisions.
 fresh human approval despite existing in-scope human instructions. Missing or
 invalid requirements bounce before UI, AI, or idempotency registration, with no
 card. Check existing instructions rather than asking the human for paperwork.
-A supplied explanation is not proof or approval. Valid mandatory gates still
-skip AI judging and require native confirmation with `requireHuman:true` and an
-attributed human responder. Policy-reserved escalations from ordinary `acdm_ask`
-are unchanged and do not require this field.
+Runtime validation checks only for a nonempty string, not whether the stated rule
+actually requires fresh approval. A supplied explanation is not proof or approval.
+Valid mandatory gates still skip AI judging and require native confirmation with
+`requireHuman:true` and an attributed human responder. Policy-reserved escalations
+from ordinary `acdm_ask` are unchanged and do not require this field.
 
 Decline, cancellation, missing attribution, UI failure, stop, or disposal cannot
 approve. Exact repeats never reuse approval or open repeated dialogs. Changed

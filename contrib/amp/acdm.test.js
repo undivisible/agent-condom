@@ -130,7 +130,7 @@ describe('automatic hostless routing', () => {
 		expect(h.messages).toHaveLength(1)
 		expect(h.messages[0].content).toContain('Carry out explicit human instructions without asking for the same permission again')
 		expect(h.messages[0].content).toContain('Routine Git inspection, task-only staging, commits and non-force pushes')
-		expect(h.messages[0].content).toContain('Honor read-only and explicit no-commit/no-push instructions')
+		expect(h.messages[0].content).toContain('Honor read-only, no-comment and explicit no-commit/no-push instructions')
 		expect(h.messages[0].content).toContain('scope or destination materially changes')
 		expect(h.messages[0].content).toContain('requires fresh human approval')
 		await h.commands.get('acdm.status').handler(h.context())
